@@ -1,0 +1,5 @@
+[
+  { "id": "sample-1", "title": "Пример: в Астане открылся новый каток на набережной Есиля", "url": "https://tengrinews.kz/", "source": "Tengrinews (пример)", "sample": true },
+  { "id": "sample-2", "title": "Пример: в столице продлили работу ночных автобусов", "url": "https://www.inform.kz/", "source": "Kazinform (пример)", "sample": true },
+  { "id": "sample-3", "title": "Sample: Astana hosts an international architecture forum", "url": "https://astanatimes.com/", "source": "The Astana Times (sample)", "sample": true }
+]

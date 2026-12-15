@@ -1,0 +1,171 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { VRM, VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
+import { moodToExpression, type ExpressionName } from "@/lib/mood";
+import type { Mood } from "@/lib/types";
+
+interface Props {
+  mood: Mood;
+  speaking: boolean;
+  flash: ExpressionName | null;
+  loadingText: string;
+  errorText: string;
+}
+
+/**
+ * 3D-персонаж: модель Сэндагая Сибу (VRoid Project, CC0), формат VRM.
+ * Настроение задаёт выражение лица, во время ответа двигается рот, есть дыхание и моргание.
+ */
+export default function Avatar3D({ mood, speaking, flash, loadingText, errorText }: Props) {
+  const mountRef = useRef<HTMLDivElement>(null);
+  const stateRef = useRef({ mood, speaking, flash });
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+
+  useEffect(() => {
+    stateRef.current = { mood, speaking, flash };
+  }, [mood, speaking, flash]);
+
+  useEffect(() => {
+    const mount = mountRef.current;
+    if (!mount) return;
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    } catch {
+      // WebGL недоступен: показываем сообщение, чат продолжает работать
+      queueMicrotask(() => setStatus("error"));
+      return;
+    }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    mount.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 20);
+    camera.position.set(0, 1.3, 1.9);
+    camera.lookAt(0, 1.22, 0);
+    const light = new THREE.DirectionalLight(0xffffff, 2.2);
+    light.position.set(0.5, 1.5, 1.5);
+    scene.add(light, new THREE.AmbientLight(0xffffff, 0.9));
+
+    const lookTarget = new THREE.Object3D();
+    camera.add(lookTarget);
+    scene.add(camera);
+
+    let vrm: VRM | null = null;
+    let disposed = false;
+    const loader = new GLTFLoader();
+    loader.register((parser) => new VRMLoaderPlugin(parser));
+    loader.load(
+      "/models/aya.vrm",
+      (gltf) => {
+        if (disposed) return;
+        vrm = gltf.userData.vrm as VRM;
+        VRMUtils.removeUnnecessaryVertices(gltf.scene);
+        VRMUtils.combineSkeletons(gltf.scene);
+        VRMUtils.rotateVRM0(vrm);
+        vrm.scene.traverse((o) => (o.frustumCulled = false));
+        if (vrm.lookAt) vrm.lookAt.target = lookTarget;
+        scene.add(vrm.scene);
+        setStatus("ready");
+      },
+      undefined,
+      () => !disposed && setStatus("error"),
+    );
+
+    const resize = () => {
+      const w = mount.clientWidth;
+      const h = mount.clientHeight;
+      renderer.setSize(w, h);
+      camera.aspect = w / Math.max(h, 1);
+      camera.updateProjectionMatrix();
+    };
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(mount);
+
+    const clock = new THREE.Clock();
+    let nextBlink = 2;
+    let blinkT = -1;
+    const current: Record<string, number> = {};
+    let raf = 0;
+    const tick = () => {
+      raf = requestAnimationFrame(tick);
+      const dt = clock.getDelta();
+      const t = clock.elapsedTime;
+      if (vrm) {
+        const h = vrm.humanoid;
+        const { mood: m, speaking: sp, flash: fl } = stateRef.current;
+        // поза: руки вниз, лёгкое дыхание и покачивание
+        h.getNormalizedBoneNode("leftUpperArm")?.rotation.set(0, 0, 1.2 + Math.sin(t * 0.8) * 0.02);
+        h.getNormalizedBoneNode("rightUpperArm")?.rotation.set(0, 0, -1.2 - Math.sin(t * 0.8) * 0.02);
+        h.getNormalizedBoneNode("leftLowerArm")?.rotation.set(0, 0, 0.15);
+        h.getNormalizedBoneNode("rightLowerArm")?.rotation.set(0, 0, -0.15);
+        const spine = h.getNormalizedBoneNode("spine");
+        if (spine) spine.rotation.x = Math.sin(t * 1.6) * 0.015;
+        const head = h.getNormalizedBoneNode("neck");
+        if (head) {
+          head.rotation.y = Math.sin(t * 0.5) * 0.06;
+          // грустная — опускает голову, бодрая — держит прямо
+          head.rotation.x = THREE.MathUtils.lerp(head.rotation.x, m.valence < -0.2 ? 0.12 : -0.02, 0.05);
+          head.rotation.z = Math.sin(t * 0.37) * 0.03;
+        }
+
+        // выражение лица из настроения (плавно)
+        const target = moodToExpression(m, fl) as Record<string, number>;
+        const em = vrm.expressionManager;
+        if (em) {
+          for (const k of ["happy", "sad", "angry", "relaxed", "surprised"]) {
+            current[k] = THREE.MathUtils.lerp(current[k] ?? 0, target[k] ?? 0, 0.08);
+            em.setValue(k, current[k]);
+          }
+          // моргание
+          if (t > nextBlink && blinkT < 0) blinkT = 0;
+          if (blinkT >= 0) {
+            blinkT += dt;
+            const v = blinkT < 0.08 ? blinkT / 0.08 : Math.max(0, 1 - (blinkT - 0.08) / 0.1);
+            em.setValue("blink", v * (1 - (current.happy ?? 0) * 0.6));
+            if (blinkT > 0.2) {
+              blinkT = -1;
+              nextBlink = t + 2 + Math.random() * 3;
+            }
+          }
+          // «речь»: рот открывается, пока печатается ответ
+          const aa = sp ? Math.max(0, Math.sin(t * 14) * 0.5 + Math.sin(t * 9.3) * 0.3) : 0;
+          current.aa = THREE.MathUtils.lerp(current.aa ?? 0, aa, 0.4);
+          em.setValue("aa", current.aa);
+        }
+        vrm.update(dt);
+      }
+      renderer.render(scene, camera);
+    };
+    tick();
+
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      if (vrm) VRMUtils.deepDispose(vrm.scene);
+      renderer.dispose();
+      mount.removeChild(renderer.domElement);
+    };
+  }, []);
+
+  return (
+    <div className="relative h-full w-full">
+      <div ref={mountRef} className="absolute inset-0" aria-label="3D персонаж Ая" />
+      {status !== "ready" && (
+        <div className="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-slate-500">
+          {status === "loading" ? (
+            <span className="animate-pulse">{loadingText}</span>
+          ) : (
+            <span>{errorText}</span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
