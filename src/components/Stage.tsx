@@ -26,10 +26,10 @@ function astanaHour(d = new Date()) {
 }
 
 function skyFor(hour: number) {
-  if (hour < 6 || hour >= 21) return { name: "night", bg: "linear-gradient(180deg,#0d0f1c 0%,#1d1d3a 55%,#3a2a45 100%)", stars: true };
-  if (hour < 10) return { name: "morning", bg: "linear-gradient(180deg,#3d4a73 0%,#b77a86 60%,#e8a77f 100%)", stars: false };
-  if (hour < 17) return { name: "day", bg: "linear-gradient(180deg,#4f6d9a 0%,#8fa9c8 60%,#d9c9b6 100%)", stars: false };
-  return { name: "evening", bg: "linear-gradient(180deg,#2a2342 0%,#8a4a5a 50%,#e8763e 100%)", stars: true };
+  if (hour < 6 || hour >= 21) return { name: "night", bg: "linear-gradient(180deg,#1e1640 0%,#3b2a6e 55%,#7a3f8f 100%)", stars: true };
+  if (hour < 10) return { name: "morning", bg: "linear-gradient(180deg,#a78bfa 0%,#f0abfc 60%,#fbcfe8 100%)", stars: false };
+  if (hour < 17) return { name: "day", bg: "linear-gradient(180deg,#c4b5fd 0%,#e9d5ff 55%,#fce7f3 100%)", stars: false };
+  return { name: "evening", bg: "linear-gradient(180deg,#4c1d95 0%,#a21caf 50%,#f472b6 100%)", stars: true };
 }
 
 const FLASH_EMOJI: Partial<Record<ExpressionName, string>> = { happy: "💖", sad: "💧", angry: "💢", surprised: "❗", relaxed: "☕" };
@@ -44,13 +44,13 @@ function moodEmoji(m: Mood) {
 
 /** Город: обобщённый силуэт Астаны с башней-«шаром» (без копирования чужих изображений). */
 function Skyline({ night }: { night: boolean }) {
-  const fill = night ? "#0e0c12" : "#2a2a3d";
+  const fill = night ? "#1a1033" : "#8b7bc4";
   const win = night ? "#ffd98a" : "transparent";
   return (
     <>
     {/* дальний слой города: светлее и ниже, создаёт глубину */}
     <svg viewBox="0 0 400 120" preserveAspectRatio="xMidYMax slice" className="absolute inset-x-0 bottom-0 h-[46%] w-full" aria-hidden>
-      <g fill={night ? "#262038" : "#5a5f80"} opacity={night ? 0.9 : 0.55}>
+      <g fill={night ? "#2e1f55" : "#c4b5fd"} opacity={night ? 0.9 : 0.55}>
         <rect x="10" y="58" width="22" height="62" /><rect x="58" y="40" width="18" height="80" /><rect x="90" y="66" width="30" height="54" />
         <polygon points="150,120 160,36 170,120" /><rect x="175" y="52" width="20" height="68" /><rect x="214" y="44" width="16" height="76" />
         <path d="M240 120 V60 Q258 38 276 60 V120Z" /><rect x="318" y="50" width="22" height="70" /><rect x="352" y="62" width="30" height="58" />
@@ -112,17 +112,17 @@ export default function Stage({ name, mood, speaking, flash, lang, t, onPortrait
   const pct = (v: number) => `${Math.round(((v + 1) / 2) * 100)}%`;
 
   return (
-    <div className="relative h-full w-full overflow-hidden rounded-[28px] border border-cream/10" style={{ background: sky.bg }}>
+    <div className="relative h-full w-full overflow-hidden rounded-[28px] border border-violet-200 shadow-[0_20px_60px_-25px_rgba(124,58,237,0.45)]" style={{ background: sky.bg }}>
       {sky.stars && stars.map((s) => <span key={s.key} className="star" style={{ left: `${s.left}%`, top: `${s.top}%`, animationDelay: `${s.delay}s` }} />)}
       {/* настроение подкрашивает сцену: тепло при радости, холодная дымка при грусти */}
-      <div className="pointer-events-none absolute inset-0 transition-all duration-1000" style={{ background: sad ? "rgba(60,80,140,0.28)" : mood.valence > 0.3 ? "radial-gradient(circle at 50% 35%, rgba(255,190,120,0.35), transparent 60%)" : "transparent" }} />
+      <div className="pointer-events-none absolute inset-0 transition-all duration-1000" style={{ background: sad ? "rgba(90,80,160,0.25)" : mood.valence > 0.3 ? "radial-gradient(circle at 50% 35%, rgba(244,114,182,0.28), transparent 60%)" : "transparent" }} />
       <Skyline night={sky.stars} />
-      <div className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-bg/85 to-transparent" />
+      <div className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-white/70 to-transparent" />
       {flakes.slice(0, sad ? 36 : 22).map((f) => (
         <span key={f.key} className="flake" style={{ left: `${f.left}%`, width: f.size, height: f.size, animationDuration: `${f.dur}s`, animationDelay: `${f.delay}s`, ["--drift" as string]: `${f.drift}px` }} />
       ))}
 
-      <div className="pointer-events-none absolute bottom-[6%] left-1/2 h-16 w-2/3 -translate-x-1/2 rounded-[100%] bg-black/25 blur-2xl" />
+      <div className="pointer-events-none absolute bottom-[6%] left-1/2 h-16 w-2/3 -translate-x-1/2 rounded-[100%] bg-violet-900/20 blur-2xl" />
       <div className="absolute inset-0">
         <Avatar3D mood={mood} speaking={speaking} flash={flash} loadingText={t.loadingModel} errorText={t.modelError} onPortrait={onPortrait} />
       </div>
@@ -133,7 +133,7 @@ export default function Stage({ name, mood, speaking, flash, lang, t, onPortrait
           <defs>
             <path id="ring" d="M50,50 m-38,0 a38,38 0 1,1 76,0 a38,38 0 1,1 -76,0" />
           </defs>
-          <text fontSize="9.2" letterSpacing="2.6" fill="#f2e9dc" fontFamily="Manrope Variable, sans-serif" fontWeight="700">
+          <text fontSize="9.2" letterSpacing="2.6" fill="#ffffff" fontFamily="Manrope Variable, sans-serif" fontWeight="700">
             <textPath href="#ring">{lang === "ru" ? "ЖИВОЙ СОБЕСЕДНИК · АСТАНА · " : "LIVING COMPANION · ASTANA · "}</textPath>
           </text>
         </svg>
@@ -146,18 +146,18 @@ export default function Stage({ name, mood, speaking, flash, lang, t, onPortrait
         </div>
       )}
 
-      <div className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full border border-cream/15 bg-bg/70 px-3 py-1.5 text-xs font-semibold text-cream backdrop-blur">
+      <div className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full border border-cream/15 bg-white/80 px-3 py-1.5 text-xs font-semibold text-cream backdrop-blur">
         {sky.stars ? <Moon className="h-3.5 w-3.5 text-accent-soft" aria-hidden /> : <Sun className="h-3.5 w-3.5 text-accent-soft" aria-hidden />}
         <span>{t.city}</span>
         <span className="tabular-nums text-muted">{time}</span>
       </div>
 
-      <div className="absolute right-3 top-3 flex items-center gap-1 rounded-full border border-cream/15 bg-bg/70 px-3 py-1.5 text-xs font-bold text-accent-soft backdrop-blur sm:hidden">
+      <div className="absolute right-3 top-3 flex items-center gap-1 rounded-full border border-cream/15 bg-white/80 px-3 py-1.5 text-xs font-bold text-accent-soft backdrop-blur sm:hidden">
         <span>{moodEmoji(mood)}</span>
         <span>{moodLabel(mood, lang)}</span>
       </div>
 
-      <div className="absolute inset-x-3 bottom-3 hidden rounded-2xl border border-cream/10 bg-bg/75 p-4 backdrop-blur-md sm:block">
+      <div className="absolute inset-x-3 bottom-3 hidden rounded-2xl border border-cream/10 bg-white/85 p-4 backdrop-blur-md sm:block">
         <div className="flex items-center gap-3">
           <div className="text-3xl leading-none" aria-hidden>{moodEmoji(mood)}</div>
           <div className="min-w-0 flex-1">

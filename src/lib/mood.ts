@@ -24,7 +24,8 @@ export type ExpressionName = "happy" | "sad" | "angry" | "relaxed" | "surprised"
 /** Настроение → выражение лица VRM-модели (веса 0..1). */
 export function moodToExpression(m: Mood, flash?: ExpressionName | null): Record<ExpressionName, number> {
   const e: Record<ExpressionName, number> = { happy: 0, sad: 0, angry: 0, relaxed: 0, surprised: 0, neutral: 0 };
-  if (m.valence > 0.15) e.happy = clamp((m.valence - 0.15) * 1.1, 0, 0.8);
+  // мягкую улыбку при хорошем настроении рисует Avatar3D, здесь только сильная радость
+  if (m.valence > 0.45) e.happy = clamp((m.valence - 0.45) * 1.6, 0, 0.8);
   if (m.valence < -0.15) e.sad = clamp((-m.valence - 0.15) * 1.2, 0, 0.8);
   if (m.energy < -0.3 && m.valence > -0.3) e.relaxed = clamp(-m.energy - 0.3, 0, 0.6);
   if (m.valence < -0.4 && m.energy > 0.3) e.angry = 0.4;

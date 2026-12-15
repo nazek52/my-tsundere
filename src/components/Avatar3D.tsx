@@ -63,6 +63,7 @@ export default function Avatar3D({ mood, speaking, flash, loadingText, errorText
 
     let vrm: VRM | null = null;
     let disposed = false;
+    const smileMorphs: { mesh: THREE.Mesh; mouth: number; brow: number; eye: number }[] = [];
     const loader = new GLTFLoader();
     loader.register((parser) => new VRMLoaderPlugin(parser));
     loader.load(
@@ -75,6 +76,28 @@ export default function Avatar3D({ mood, speaking, flash, loadingText, errorText
         VRMUtils.rotateVRM0(vrm);
         vrm.scene.traverse((o) => (o.frustumCulled = false));
         if (vrm.lookAt) vrm.lookAt.target = lookTarget;
+        // морфы лица VRoid, которых нет в стандартных выражениях: улыбка только ртом, «улыбающиеся» глаза и брови
+        // в этой модели имена морфов лежат в extras примитивов, и GLTFLoader их не подхватывает:
+        // берём их из исходного JSON и сопоставляем по количеству морфов
+        type GltfMesh = { extras?: { targetNames?: string[] }; primitives: { extras?: { targetNames?: string[] } }[] };
+        const jsonMeshes = ((gltf.parser.json as { meshes?: GltfMesh[] }).meshes ?? []);
+        const nameLists = jsonMeshes
+          .map((jm) => jm.extras?.targetNames ?? jm.primitives[0]?.extras?.targetNames)
+          .filter((n): n is string[] => Array.isArray(n) && n.some((x) => x.endsWith("Fcl_MTH_Fun")));
+        vrm.scene.traverse((o) => {
+          const mesh = o as THREE.Mesh;
+          const dict = mesh.morphTargetDictionary;
+          if (!dict || !mesh.morphTargetInfluences) return;
+          const count = mesh.morphTargetInfluences.length;
+          const names = nameLists.find((n) => n.length === count);
+          const idx = (suffix: string) => {
+            const named = Object.keys(dict).find((k) => k.endsWith(suffix));
+            if (named !== undefined) return dict[named];
+            return names ? names.findIndex((n) => n.endsWith(suffix)) : -1;
+          };
+          const smile = { mesh, mouth: idx("Fcl_MTH_Fun"), brow: idx("Fcl_BRW_Fun"), eye: idx("Fcl_EYE_Joy") };
+          if (smile.mouth >= 0) smileMorphs.push(smile);
+        });
         scene.add(vrm.scene);
         setStatus("ready");
       },
@@ -140,6 +163,9 @@ export default function Avatar3D({ mood, speaking, flash, loadingText, errorText
     let nextBlink = 2;
     let blinkT = -1;
     const current: Record<string, number> = {};
+    const headPose = { x: -0.02, y: 0, z: 0 };
+    let talk = 0;
+    let smile = 0;
     let raf = 0;
     const tick = () => {
       raf = requestAnimationFrame(tick);
@@ -168,25 +194,37 @@ export default function Avatar3D({ mood, speaking, flash, loadingText, errorText
         // бодрая — расправляет плечи, уставшая — сутулится
         if (chest) chest.rotation.x = THREE.MathUtils.lerp(chest.rotation.x, m.energy < -0.3 ? 0.08 : -0.02, 0.03);
 
-        pointer.sx = THREE.MathUtils.lerp(pointer.sx, pointer.x, 0.06);
-        pointer.sy = THREE.MathUtils.lerp(pointer.sy, pointer.y, 0.06);
+        // сглаживание не зависит от частоты кадров
+        const k = (rate: number) => 1 - Math.exp(-dt * rate);
+        pointer.sx = THREE.MathUtils.lerp(pointer.sx, pointer.x, k(2.5));
+        pointer.sy = THREE.MathUtils.lerp(pointer.sy, pointer.y, k(2.5));
         lookTarget.position.set(pointer.sx * 0.9, pointer.sy * 0.5, 0);
         const head = h.getNormalizedBoneNode("neck");
         if (head) {
-          const nod = sp ? Math.sin(t * 7) * 0.03 : 0;
-          head.rotation.y = Math.sin(t * 0.5) * 0.04 + pointer.sx * 0.18;
-          // грустная — опускает голову, бодрая — держит прямо
-          head.rotation.x = THREE.MathUtils.lerp(head.rotation.x, (m.valence < -0.2 ? 0.12 : -0.02) - pointer.sy * 0.08, 0.05) + nod;
-          head.rotation.z = Math.sin(t * 0.37) * 0.03 + (m.valence > 0.3 ? 0.05 : 0);
+          // базовая поза головы сглаживается отдельно, а лёгкие колебания добавляются сверху,
+          // поэтому они не накапливаются и голова не дёргается
+          const baseX = (m.valence < -0.2 ? 0.1 : -0.02) - pointer.sy * 0.05;
+          const baseY = pointer.sx * 0.1;
+          const baseZ = m.valence > 0.3 ? 0.05 : 0;
+          headPose.x = THREE.MathUtils.lerp(headPose.x, baseX, k(2));
+          headPose.y = THREE.MathUtils.lerp(headPose.y, baseY, k(2));
+          headPose.z = THREE.MathUtils.lerp(headPose.z, baseZ, k(1.5));
+          talk = THREE.MathUtils.lerp(talk, sp ? 1 : 0, k(3));
+          const nod = Math.sin(t * 2.6) * 0.012 * talk;
+          head.rotation.x = headPose.x + nod;
+          head.rotation.y = headPose.y + Math.sin(t * 0.45) * 0.025;
+          head.rotation.z = headPose.z + Math.sin(t * 0.33) * 0.018;
         }
 
         // выражение лица из настроения (плавно)
         const target = moodToExpression(m, fl) as Record<string, number>;
         const em = vrm.expressionManager;
         if (em) {
-          for (const k of ["happy", "sad", "angry", "relaxed", "surprised"]) {
-            current[k] = THREE.MathUtils.lerp(current[k] ?? 0, target[k] ?? 0, 0.08);
-            em.setValue(k, current[k]);
+          for (const name of ["happy", "sad", "angry", "relaxed", "surprised"]) {
+            current[name] = THREE.MathUtils.lerp(current[name] ?? 0, target[name] ?? 0, k(5));
+            // у этой модели «удивление» записано как своё выражение с именем Surprised
+            const key = em.getExpression(name) ? name : name.charAt(0).toUpperCase() + name.slice(1);
+            em.setValue(key, current[name]);
           }
           // моргание
           if (t > nextBlink && blinkT < 0) blinkT = 0;
@@ -205,6 +243,18 @@ export default function Avatar3D({ mood, speaking, flash, loadingText, errorText
           em.setValue("aa", current.aa);
         }
         vrm.update(dt);
+        // постоянная мягкая улыбка: зависит от настроения, при сильной радости её заменяет выражение happy
+        const strong = current.happy ?? 0;
+        const smileTarget = fl === "happy" ? 1 : m.valence > -0.15 ? THREE.MathUtils.clamp(0.55 + m.valence * 0.7, 0, 1) : 0;
+        smile = THREE.MathUtils.lerp(smile, smileTarget, k(3));
+        const free = Math.max(0, 1 - strong * 1.4);
+        const mouthOpen = current.aa ?? 0;
+        for (const sm of smileMorphs) {
+          const inf = sm.mesh.morphTargetInfluences!;
+          inf[sm.mouth] = smile * free * (1 - mouthOpen * 0.6);
+          if (sm.brow >= 0) inf[sm.brow] = smile * 0.5 * free;
+          if (sm.eye >= 0) inf[sm.eye] = smile * 0.3 * free;
+        }
         if (++frames === 20) takePortrait();
       }
       renderer.render(scene, camera);
