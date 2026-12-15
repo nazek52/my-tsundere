@@ -1,9 +1,8 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CHARACTER, type Lang, type Topic } from "@/data/character";
-import { applySignal, DEFAULT_ADAPTATION, idleDelaySec, pickTopic } from "@/lib/adaptation";
+import { applySignal, DEFAULT_ADAPTATION, detectTopic, idleDelaySec, pickTopic } from "@/lib/adaptation";
 import { demoReply } from "@/lib/demo";
 import { advanceLife, lifeSummary } from "@/lib/life";
 import { applyMood, decayMood, moodLabel, type ExpressionName } from "@/lib/mood";
@@ -13,8 +12,8 @@ import type { AppState, ChatMessage, ChatRequest, ChatResponse, Mood, NewsItem, 
 import { detectLang, uid } from "@/lib/util";
 import Chat from "./Chat";
 import SidePanel from "./SidePanel";
+import Stage from "./Stage";
 
-const Avatar3D = dynamic(() => import("./Avatar3D"), { ssr: false });
 
 function withMood(s: AppState, delta: Mood, reason: string): AppState {
   if (!delta.valence && !delta.energy) return s;
@@ -158,16 +157,18 @@ export default function Companion() {
     setBusy(true);
     const snapshot = stateRef.current!;
     const history = retryOf ? snapshot : { ...snapshot, messages: [...snapshot.messages, { id: userMsgId!, role: "user" as const, kind: "chat" as const, text, ts: Date.now() }] };
+    // спросили про новости — даём Ае реальную новость, которую она ещё не обсуждала
+    const newsItem = detectTopic(text) === "news" ? news.items.find((n) => !snapshot.seenNews.includes(n.id)) : undefined;
     try {
-      const res = await callChat(buildRequest(history, "reply", lang));
+      const res = await callChat(buildRequest(history, "reply", lang, { news: newsItem }));
       const short = text.length > 40 ? text.slice(0, 40) + "…" : text;
-      applyResponse(res, "chat", (lang === "ru" ? "ваше сообщение: «" : "your message: “") + short + (lang === "ru" ? "»" : "”"));
+      applyResponse(res, "chat", (lang === "ru" ? "ваше сообщение: «" : "your message: “") + short + (lang === "ru" ? "»" : "”"), newsItem);
     } catch {
       update((st) => ({ ...st, messages: [...st.messages, { id: uid(), role: "aya", kind: "error", text: UI[st.lang].errorSend, ts: Date.now(), retryOf: userMsgId }] }));
     } finally {
       setBusy(false);
     }
-  }, [busy, buildRequest, applyResponse, update]);
+  }, [busy, buildRequest, applyResponse, update, news.items]);
 
   // --- инициатива: Ая сама начинает разговор
   const initiate = useCallback(async (exclude?: Topic) => {
@@ -265,32 +266,34 @@ export default function Companion() {
   }
 
   return (
-    <div className="flex h-dvh flex-col bg-gradient-to-b from-sky-50 to-rose-50 text-slate-800">
-      <header className="flex items-center gap-3 border-b border-white/60 bg-white/70 px-4 py-2 backdrop-blur">
-        <div className="flex h-9 w-9 items-center justify-center rounded-full bg-rose-200 font-semibold text-rose-700">{CHARACTER.name[state.lang][0]}</div>
+    <div className="dots flex h-dvh flex-col gap-3 p-2 sm:p-3 lg:p-4">
+      <header className="glass flex items-center gap-3 rounded-2xl px-4 py-2 shadow-sm ring-1 ring-white/70">
+        <div className="wiggle flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-plum to-candy font-display text-sm text-white shadow-md">{CHARACTER.name[state.lang][0]}</div>
         <div className="min-w-0 flex-1">
-          <div className="font-semibold leading-tight">{CHARACTER.name[state.lang]}</div>
-          <div className="truncate text-xs text-slate-500">
-            {t.subtitle} · <span className="text-rose-600">{label}</span>
+          <div className="font-display text-base leading-tight">
+            {CHARACTER.name[state.lang]} <span className="text-candy">✦</span> <span className="hidden font-sans text-sm font-bold text-ink/50 sm:inline">{t.tagline}</span>
+          </div>
+          <div className="truncate text-xs text-ink/50">
+            {t.subtitle} · <span className="font-semibold text-candy">{label}</span>
           </div>
         </div>
-        <button onClick={toggleLang} className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium hover:bg-slate-50" aria-label="language">
-          {t.langBtn}
+        <button onClick={toggleLang} className="rounded-full bg-white px-3 py-1.5 text-xs font-extrabold text-plum shadow-sm ring-1 ring-plum/15 transition hover:-translate-y-0.5 hover:shadow" aria-label="language">
+          🌐 {t.langBtn}
         </button>
-        <button onClick={() => setPanelOpen((v) => !v)} className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-medium hover:bg-slate-50 lg:hidden">
-          {panelOpen ? "✕" : t.tabAdapt}
+        <button onClick={() => setPanelOpen((v) => !v)} className="rounded-full bg-plum px-3 py-1.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-plum/90 lg:hidden">
+          {panelOpen ? "✕" : `⚙ ${t.tabAdapt}`}
         </button>
       </header>
 
-      <div className="relative flex min-h-0 flex-1 flex-col md:flex-row">
-        <section className="h-56 shrink-0 md:h-auto md:w-[34%] md:max-w-md">
-          <Avatar3D mood={state.mood} speaking={speaking} flash={flash} loadingText={t.loadingModel} errorText={t.modelError} />
+      <div className="relative flex min-h-0 flex-1 flex-col gap-3 md:flex-row">
+        <section className="h-60 shrink-0 sm:h-72 md:h-auto md:w-[36%] md:max-w-md">
+          <Stage name={CHARACTER.name[state.lang]} mood={state.mood} speaking={speaking} flash={flash} lang={state.lang} t={t} />
         </section>
-        <main className="flex min-h-0 flex-1 flex-col border-white/60 bg-white/50 md:border-l">
+        <main className="glass flex min-h-0 flex-1 flex-col overflow-hidden rounded-[28px] shadow-sm ring-1 ring-white/70">
           <Chat state={state} t={t} busy={busy} onSend={send} onFeedback={feedback} saveError={saveError} />
         </main>
         <aside
-          className={`${panelOpen ? "absolute inset-0 z-20 block" : "hidden"} overflow-y-auto border-l border-white/60 bg-white/95 lg:static lg:block lg:w-80 lg:bg-white/70`}
+          className={`${panelOpen ? "absolute inset-0 z-20 block" : "hidden"} scroll-soft overflow-y-auto rounded-[28px] bg-white/95 shadow-xl ring-1 ring-white/70 lg:static lg:block lg:w-80 lg:bg-white/60 lg:shadow-sm lg:backdrop-blur`}
         >
           <SidePanel state={state} t={t} news={news} onResetAdaptation={resetAdaptation} onResetAll={resetAll} onSkipTime={skipTime} />
         </aside>

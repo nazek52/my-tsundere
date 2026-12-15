@@ -45,8 +45,8 @@ export default function Avatar3D({ mood, speaking, flash, loadingText, errorText
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 20);
-    camera.position.set(0, 1.3, 1.9);
-    camera.lookAt(0, 1.22, 0);
+    camera.position.set(0, 1.25, 2.35);
+    camera.lookAt(0, 1.08, 0);
     const light = new THREE.DirectionalLight(0xffffff, 2.2);
     light.position.set(0.5, 1.5, 1.5);
     scene.add(light, new THREE.AmbientLight(0xffffff, 0.9));
@@ -81,6 +81,14 @@ export default function Avatar3D({ mood, speaking, flash, loadingText, errorText
       const h = mount.clientHeight;
       renderer.setSize(w, h);
       camera.aspect = w / Math.max(h, 1);
+      // широкая и низкая сцена (телефон): крупный план лица, иначе — по пояс
+      if (camera.aspect > 1.2) {
+        camera.position.set(0, 1.36, 1.25);
+        camera.lookAt(0, 1.3, 0);
+      } else {
+        camera.position.set(0, 1.25, 2.35);
+        camera.lookAt(0, 1.08, 0);
+      }
       camera.updateProjectionMatrix();
     };
     resize();
@@ -158,7 +166,7 @@ export default function Avatar3D({ mood, speaking, flash, loadingText, errorText
     <div className="relative h-full w-full">
       <div ref={mountRef} className="absolute inset-0" aria-label="3D персонаж Ая" />
       {status !== "ready" && (
-        <div className="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-slate-500">
+        <div className="absolute inset-0 flex items-center justify-center p-4 text-center text-sm font-semibold text-white drop-shadow">
           {status === "loading" ? (
             <span className="animate-pulse">{loadingText}</span>
           ) : (

@@ -86,6 +86,7 @@ export function demoReply(req: ChatRequest, seed = Date.now()): ChatResponse {
   else if (s.rude) reply += pick(L.rude, rnd);
   else if (/(^|[\s,])(всегда|никогда|все|always|never|everyone)(?=[\s,.!?]|$)/i.test(low) && rnd() < 0.6) reply += pick(L.disagree, rnd);
   else if (s.score < 0) reply += pick(L.empathy, rnd);
+  else if (topic === "news" && req.news) reply += L.newsIntro(req.news.title, req.news.source);
   else if (last.trim().endsWith("?")) {
     // На вопросы о себе отвечаем из биографии, на остальные честно говорим, что не знаем.
     if (/(^|[\s,])(ты|тебя|тебе|твой|твоя|you|your)(?=[\s,.!?]|$)/i.test(low)) {

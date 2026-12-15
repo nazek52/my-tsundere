@@ -47,6 +47,10 @@ export const UI = {
     modelError: "3D не загрузилось, но чат работает.",
     newsLoading: "Загружаю новости…",
     newsList: "Новости Казахстана",
+    city: "Астана",
+    tagline: "живой собеседник",
+    quick: ["Привет! 👋", "Как твой диплом?", "Что нового в Астане?", "Расскажи про друзей"],
+    you: "Вы",
     langBtn: "EN",
     signal: {
       like: "👍 ответ",
@@ -104,6 +108,10 @@ export const UI = {
     modelError: "3D failed to load, but chat works.",
     newsLoading: "Loading news…",
     newsList: "Kazakhstan news",
+    city: "Astana",
+    tagline: "a living companion",
+    quick: ["Hi! 👋", "How is your thesis?", "What's new in Astana?", "Tell me about your friends"],
+    you: "You",
     langBtn: "RU",
     signal: {
       like: "👍 reply",

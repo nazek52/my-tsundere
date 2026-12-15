@@ -1,5 +1,84 @@
 @import "tailwindcss";
+@import "@fontsource-variable/nunito";
+@import "@fontsource/unbounded/cyrillic-600.css";
+@import "@fontsource/unbounded/latin-600.css";
+
+@theme {
+  --font-sans: "Nunito Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Unbounded", "Nunito Variable", ui-sans-serif, sans-serif;
+  --color-ink: #23203a;
+  --color-plum: #6d5bd0;
+  --color-candy: #ff6fae;
+  --color-mint: #3fcfae;
+  --color-cream: #fff8f1;
+}
 
 body {
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--font-sans);
+  color: var(--color-ink);
+  background:
+    radial-gradient(circle at 15% 10%, #ffe3f1 0, transparent 40%),
+    radial-gradient(circle at 90% 90%, #e2e0ff 0, transparent 45%),
+    #fbf7ff;
 }
+
+/* мягкая точечная текстура фона */
+.dots {
+  background-image: radial-gradient(rgba(109, 91, 208, 0.12) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+.glass {
+  background: rgba(255, 255, 255, 0.62);
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+}
+
+@keyframes snow {
+  0% { transform: translate3d(0, -10%, 0); }
+  100% { transform: translate3d(var(--drift, 20px), 110vh, 0); }
+}
+.flake {
+  position: absolute;
+  top: -10px;
+  border-radius: 9999px;
+  background: white;
+  opacity: 0.85;
+  animation: snow linear infinite;
+  pointer-events: none;
+}
+
+@keyframes twinkle {
+  0%, 100% { opacity: 0.2; }
+  50% { opacity: 1; }
+}
+.star { position: absolute; width: 2px; height: 2px; border-radius: 9999px; background: #fff; animation: twinkle 3s ease-in-out infinite; }
+
+@keyframes pop {
+  0% { transform: translateY(8px) scale(0.6); opacity: 0; }
+  20% { transform: translateY(0) scale(1.1); opacity: 1; }
+  80% { transform: translateY(-6px) scale(1); opacity: 1; }
+  100% { transform: translateY(-14px) scale(0.9); opacity: 0; }
+}
+.pop { animation: pop 2.4s ease-out forwards; }
+
+@keyframes rise {
+  from { transform: translateY(10px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.rise { animation: rise 0.35s ease-out both; }
+
+@keyframes wiggle {
+  0%, 100% { transform: rotate(0); }
+  25% { transform: rotate(-8deg); }
+  75% { transform: rotate(8deg); }
+}
+.wiggle:hover { animation: wiggle 0.4s ease-in-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .flake, .star, .pop, .rise { animation: none !important; }
+  .flake { display: none; }
+}
+
+/* тонкий скроллбар */
+.scroll-soft { scrollbar-width: thin; scrollbar-color: rgba(109, 91, 208, 0.3) transparent; }

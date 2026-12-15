@@ -98,7 +98,7 @@ export const TOPIC_LABELS: Record<Topic, L10n> = {
 
 /** Ключевые слова для определения темы реплики (простые и прозрачные правила). */
 export const TOPIC_KEYWORDS: Record<Topic, string[]> = {
-  news: ["новост", "news", "событи", "акимат", "правительств", "закон", "погод", "weather"],
+  news: ["новост", "news", "что нового", "what's new", "whats new", "событи", "акимат", "правительств", "закон", "погод", "weather"],
   study: ["учёб", "учеб", "диплом", "универ", "архитект", "проект", "study", "thesis", "university", "architect", "экзам", "exam"],
   running: ["бег", "марафон", "трениров", "спорт", "run", "marathon", "sport", "gym", "зал"],
   friends: ["друг", "подруг", "мадин", "тимур", "дан", "бабушк", "семь", "friend", "family", "grandma", "madina", "timur", "dana"],

@@ -1,0 +1,155 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import { useEffect, useMemo, useState } from "react";
+import type { ExpressionName } from "@/lib/mood";
+import { moodLabel } from "@/lib/mood";
+import type { Mood } from "@/lib/types";
+import { mulberry32 } from "@/lib/util";
+
+const Avatar3D = dynamic(() => import("./Avatar3D"), { ssr: false });
+
+interface Props {
+  name: string;
+  mood: Mood;
+  speaking: boolean;
+  flash: ExpressionName | null;
+  lang: "ru" | "en";
+  t: { loadingModel: string; modelError: string; valence: string; energy: string; city: string };
+}
+
+/** Час в Астане (UTC+5) — небо за героиней совпадает с её реальным временем суток. */
+function astanaHour(d = new Date()) {
+  return (d.getUTCHours() + 5 + d.getUTCMinutes() / 60) % 24;
+}
+
+function skyFor(hour: number) {
+  if (hour < 6 || hour >= 21) return { name: "night", bg: "linear-gradient(180deg,#141432 0%,#2b2466 55%,#5a3f8f 100%)", stars: true };
+  if (hour < 10) return { name: "morning", bg: "linear-gradient(180deg,#9fc6ff 0%,#ffc8dd 60%,#ffe3c4 100%)", stars: false };
+  if (hour < 17) return { name: "day", bg: "linear-gradient(180deg,#7fb8ff 0%,#bfe0ff 60%,#eef6ff 100%)", stars: false };
+  return { name: "evening", bg: "linear-gradient(180deg,#3b2f7a 0%,#b45aa8 50%,#ffa38a 100%)", stars: true };
+}
+
+const FLASH_EMOJI: Partial<Record<ExpressionName, string>> = { happy: "💖", sad: "💧", angry: "💢", surprised: "❗", relaxed: "☕" };
+
+function moodEmoji(m: Mood) {
+  if (m.valence > 0.5) return "🤩";
+  if (m.valence > 0.15) return m.energy > 0.2 ? "😊" : "😌";
+  if (m.valence > -0.15) return m.energy < -0.3 ? "😪" : "🙂";
+  if (m.valence > -0.5) return m.energy > 0.3 ? "😤" : "😔";
+  return m.energy > 0.3 ? "😠" : "😢";
+}
+
+/** Город: обобщённый силуэт Астаны с башней-«шаром» (без копирования чужих изображений). */
+function Skyline({ night }: { night: boolean }) {
+  const fill = night ? "#1d1a3f" : "#5b6fb3";
+  const win = night ? "#ffd98a" : "transparent";
+  return (
+    <svg viewBox="0 0 400 120" preserveAspectRatio="xMidYMax slice" className="absolute inset-x-0 bottom-0 h-[38%] w-full" aria-hidden>
+      <g fill={fill} opacity={night ? 0.95 : 0.55}>
+        <rect x="0" y="70" width="40" height="50" />
+        <rect x="35" y="50" width="28" height="70" />
+        <rect x="68" y="78" width="30" height="42" />
+        <polygon points="105,120 120,30 135,120" />
+        <rect x="140" y="60" width="26" height="60" />
+        {/* башня с шаром */}
+        <rect x="196" y="22" width="6" height="98" />
+        <path d="M188 30 Q199 8 210 30 Q199 40 188 30Z" />
+        <circle cx="199" cy="22" r="9" fill={night ? "#ffcf6e" : "#ffd98a"} />
+        <rect x="225" y="66" width="34" height="54" />
+        <polygon points="262,120 262,56 300,40 300,120" />
+        <rect x="305" y="74" width="26" height="46" />
+        <path d="M335 120 V70 Q352 52 369 70 V120Z" />
+        <rect x="372" y="58" width="28" height="62" />
+      </g>
+      <g fill={win}>
+        {[[42, 60], [50, 72], [146, 70], [152, 86], [232, 76], [244, 92], [276, 64], [286, 80], [312, 84], [380, 68], [388, 84]].map(([x, y], i) => (
+          <rect key={i} x={x} y={y} width="4" height="5" rx="1" />
+        ))}
+      </g>
+    </svg>
+  );
+}
+
+export default function Stage({ name, mood, speaking, flash, lang, t }: Props) {
+  const [hour, setHour] = useState(() => astanaHour());
+  useEffect(() => {
+    const id = setInterval(() => setHour(astanaHour()), 60_000);
+    return () => clearInterval(id);
+  }, []);
+  const sky = skyFor(hour);
+  const sad = mood.valence < -0.2;
+
+  const flakes = useMemo(() => {
+    const r = mulberry32(7);
+    return Array.from({ length: 36 }, (_, i) => ({
+      left: r() * 100,
+      size: 2 + r() * 4,
+      dur: 7 + r() * 9,
+      delay: -r() * 16,
+      drift: (r() - 0.5) * 60,
+      key: i,
+    }));
+  }, []);
+  const stars = useMemo(() => {
+    const r = mulberry32(3);
+    return Array.from({ length: 28 }, (_, i) => ({ left: r() * 100, top: r() * 45, delay: r() * 3, key: i }));
+  }, []);
+
+  const time = `${String(Math.floor(hour)).padStart(2, "0")}:${String(Math.floor((hour % 1) * 60)).padStart(2, "0")}`;
+  const pct = (v: number) => `${Math.round(((v + 1) / 2) * 100)}%`;
+
+  return (
+    <div className="relative h-full w-full overflow-hidden rounded-[28px] shadow-[0_20px_60px_-20px_rgba(76,52,170,0.45)] ring-1 ring-white/60" style={{ background: sky.bg }}>
+      {sky.stars && stars.map((s) => <span key={s.key} className="star" style={{ left: `${s.left}%`, top: `${s.top}%`, animationDelay: `${s.delay}s` }} />)}
+      {/* настроение подкрашивает сцену: тепло при радости, холодная дымка при грусти */}
+      <div className="pointer-events-none absolute inset-0 transition-all duration-1000" style={{ background: sad ? "rgba(60,80,140,0.28)" : mood.valence > 0.3 ? "radial-gradient(circle at 50% 35%, rgba(255,190,120,0.35), transparent 60%)" : "transparent" }} />
+      <Skyline night={sky.stars} />
+      <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-white/80 to-transparent" />
+      {flakes.slice(0, sad ? 36 : 22).map((f) => (
+        <span key={f.key} className="flake" style={{ left: `${f.left}%`, width: f.size, height: f.size, animationDuration: `${f.dur}s`, animationDelay: `${f.delay}s`, ["--drift" as string]: `${f.drift}px` }} />
+      ))}
+
+      <div className="absolute inset-0">
+        <Avatar3D mood={mood} speaking={speaking} flash={flash} loadingText={t.loadingModel} errorText={t.modelError} />
+      </div>
+
+      {flash && FLASH_EMOJI[flash] && (
+        <div key={flash} className="pop pointer-events-none absolute left-[58%] top-[14%] text-4xl drop-shadow">
+          {FLASH_EMOJI[flash]}
+        </div>
+      )}
+
+      <div className="glass absolute left-3 top-3 flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold text-ink/80 shadow-sm">
+        <span>{sky.stars ? "🌙" : "☀️"}</span>
+        <span>{t.city}</span>
+        <span className="tabular-nums text-ink/50">{time}</span>
+      </div>
+
+      <div className="glass absolute right-3 top-3 flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold text-candy shadow-sm sm:hidden">
+        <span>{moodEmoji(mood)}</span>
+        <span>{moodLabel(mood, lang)}</span>
+      </div>
+
+      <div className="absolute inset-x-3 bottom-3 hidden rounded-2xl bg-white/90 sm:block p-3 shadow-lg ring-1 ring-white backdrop-blur">
+        <div className="flex items-center gap-3">
+          <div className="text-3xl leading-none" aria-hidden>{moodEmoji(mood)}</div>
+          <div className="min-w-0 flex-1">
+            <div className="font-display text-lg leading-tight text-ink">{name}</div>
+            <div className="truncate text-xs font-semibold text-candy">{moodLabel(mood, lang)}{speaking ? " · 💬" : ""}</div>
+          </div>
+        </div>
+        <div className="mt-2 grid grid-cols-2 gap-3 text-[10px] font-bold uppercase tracking-wider text-ink/50">
+          <div>
+            <div className="mb-1 flex justify-between"><span>{t.valence}</span><span>{mood.valence.toFixed(2)}</span></div>
+            <div className="h-1.5 rounded-full bg-white/70"><div className="h-1.5 rounded-full bg-gradient-to-r from-plum to-candy transition-all duration-700" style={{ width: pct(mood.valence) }} /></div>
+          </div>
+          <div>
+            <div className="mb-1 flex justify-between"><span>{t.energy}</span><span>{mood.energy.toFixed(2)}</span></div>
+            <div className="h-1.5 rounded-full bg-white/70"><div className="h-1.5 rounded-full bg-gradient-to-r from-amber-300 to-orange-400 transition-all duration-700" style={{ width: pct(mood.energy) }} /></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
