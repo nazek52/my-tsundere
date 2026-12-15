@@ -19,7 +19,7 @@ cp .env.example .env.local
 # вписать LLM_API_KEY — бесплатный ключ Google Gemini: https://aistudio.google.com/apikey
 ```
 
-Подходит любой OpenAI-совместимый API (`LLM_BASE_URL`, `LLM_MODEL`), например Groq. Ключ используется только на сервере (`/api/chat`) и в браузер не попадает.
+Подходит любой OpenAI-совместимый API (`LLM_BASE_URL`, `LLM_MODEL`), например Groq. Ключ используется только на сервере (`/api/chat`) и в браузер не попадает. Если основная модель перегружена (HTTP 429/503), запрос автоматически повторяется на запасных моделях из `LLM_FALLBACK_MODELS` (по умолчанию `gemini-3.6-flash`, `gemini-3.5-flash-lite`), и только потом включается офлайн-движок.
 
 ## Как проверить (5 минут)
 

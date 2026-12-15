@@ -10,6 +10,35 @@ import { clamp } from "@/lib/util";
  */
 const BASE = process.env.LLM_BASE_URL || "https://generativelanguage.googleapis.com/v1beta/openai";
 const MODEL = process.env.LLM_MODEL || "gemini-3.8-flash";
+// запасные модели на случай перегрузки основной (HTTP 429/503) — тоже бесплатные
+const FALLBACKS = (process.env.LLM_FALLBACK_MODELS || "gemini-3.6-flash,gemini-3.5-flash-lite")
+  .split(",")
+  .map((m) => m.trim())
+  .filter(Boolean);
+
+async function complete(key: string, messages: { role: string; content: string }[]): Promise<string> {
+  let lastError = "llm_error";
+  for (const model of [MODEL, ...FALLBACKS.filter((m) => m !== MODEL)]) {
+    const r = await fetch(`${BASE.replace(/\/$/, "")}/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+      body: JSON.stringify({ model, messages, temperature: 0.8 }),
+      signal: AbortSignal.timeout(15000),
+    }).catch((e: unknown) => {
+      lastError = e instanceof Error ? e.message : "network";
+      return null;
+    });
+    if (!r) continue;
+    if (r.ok) {
+      const data = await r.json();
+      return data?.choices?.[0]?.message?.content ?? "";
+    }
+    lastError = `LLM HTTP ${r.status} (${model})`;
+    // перегрузка, лимит или неизвестная модель — пробуем следующую; ошибка ключа — сразу выходим
+    if (![404, 429, 500, 503].includes(r.status)) break;
+  }
+  throw new Error(lastError);
+}
 
 function parseJson(text: string): Record<string, unknown> | null {
   const m = text.match(/\{[\s\S]*\}/);
@@ -41,15 +70,7 @@ export async function POST(request: Request) {
   if (extra) messages.push({ role: "user", content: extra });
 
   try {
-    const r = await fetch(`${BASE.replace(/\/$/, "")}/chat/completions`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-      body: JSON.stringify({ model: MODEL, messages, temperature: 0.8 }),
-      signal: AbortSignal.timeout(25000),
-    });
-    if (!r.ok) throw new Error(`LLM HTTP ${r.status}`);
-    const data = await r.json();
-    const content: string = data?.choices?.[0]?.message?.content ?? "";
+    const content = await complete(key, messages);
     const j = parseJson(content);
     const reply = typeof j?.reply === "string" ? j.reply : content.trim();
     if (!reply) throw new Error("empty reply");
