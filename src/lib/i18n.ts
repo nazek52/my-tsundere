@@ -69,7 +69,6 @@ export const UI = {
     offendedHint: "Ая обиделась. Она простит, если извиниться.",
     cryingHint: "Ая плачет. Её успокоит извинение.",
     newChat: "Новый чат",
-    newChatHi: (name?: string) => name ? `Новый чат! ${name}, я тебя помню 🙂 О чём поговорим?` : "Новый чат! Начнём с чистого листа. О чём поговорим?",
     signal: {
       like: "лайк ответа",
       dislike: "дизлайк ответа",
@@ -148,7 +147,6 @@ export const UI = {
     offendedHint: "Aya is offended. She will forgive you if you apologise.",
     cryingHint: "Aya is crying. An apology will calm her down.",
     newChat: "New chat",
-    newChatHi: (name?: string) => name ? `New chat! ${name}, I remember you 🙂 What shall we talk about?` : "New chat! A clean slate. What shall we talk about?",
     signal: {
       like: "liked reply",
       dislike: "disliked reply",

@@ -6,12 +6,12 @@ import { CHARACTER, type Lang, type Topic } from "@/data/character";
 import { applySignal, DEFAULT_ADAPTATION, detectTopic, idleDelaySec, pickTopic } from "@/lib/adaptation";
 import { demoReply } from "@/lib/demo";
 import { advanceLife, lifeSummary } from "@/lib/life";
-import { applyMood, decayMood, moodLabel } from "@/lib/mood";
-import { currentEmotion, DEFAULT_PERSONALITY, EMOTION_LABELS, type EmotionState, type Personality } from "@/lib/emotion";
+import { applyMood, BASELINE_MOOD, decayMood, moodLabel } from "@/lib/mood";
+import { currentEmotion, DEFAULT_PERSONALITY, EMOTION_LABELS, emotionMoodShift, type EmotionState, type Personality } from "@/lib/emotion";
 import { initialState, loadState, saveState } from "@/lib/store";
 import { UI } from "@/lib/i18n";
 import type { AppState, ChatMessage, ChatRequest, ChatResponse, Mood, NewsItem, SignalKind } from "@/lib/types";
-import { detectLang, uid } from "@/lib/util";
+import { clamp, detectLang, uid } from "@/lib/util";
 import Chat from "./Chat";
 import SidePanel from "./SidePanel";
 import Stage from "./Stage";
@@ -132,7 +132,11 @@ export default function Companion() {
 
   const applyResponse = useCallback((res: ChatResponse, kind: ChatMessage["kind"], reason: string, newsItem?: NewsItem) => {
     update((s) => {
-      let n = withMood(s, res.moodDelta, reason);
+      // настроение сдвигает и сама реплика (mood_delta), и вызванная ею эмоция
+      const shift = kind === "chat" ? emotionMoodShift(res.emotion) : { valence: 0, energy: 0 };
+      const delta = { valence: clamp(res.moodDelta.valence + shift.valence, -0.45, 0.45), energy: clamp(res.moodDelta.energy + shift.energy, -0.45, 0.45) };
+      const why = res.emotion && kind === "chat" && (shift.valence || shift.energy) ? `${reason} → ${EMOTION_LABELS[res.emotion.name][s.lang]}` : reason;
+      let n = withMood(s, delta, why);
       const known = new Set(n.facts.map((f) => f.text.toLowerCase()));
       const facts = res.userFacts.filter((f) => !known.has(f.toLowerCase())).map((text) => ({ id: uid(), about: "user" as const, text, ts: Date.now() }));
       n = {
@@ -275,13 +279,19 @@ export default function Companion() {
     window.location.reload();
     return lang;
   }, []);
-  // новый чат: сообщения очищаются, а память, настроение, характер и адаптация остаются
+  // новый чат: пустая переписка, Ая забывает всё, что знала о собеседнике,
+  // настроение и эмоция возвращаются к начальным (радость). Характер и адаптация —
+  // это настройки, они сохраняются (для них есть свои кнопки сброса).
   const newChat = useCallback(() => {
-    update((st) => {
-      const name = st.facts.find((f) => /зовут|name is/i.test(f.text))?.text.split(" ").pop();
-      const hi: ChatMessage = { id: uid(), role: "aya", kind: "chat", text: UI[st.lang].newChatHi(name), ts: Date.now(), topic: "user" };
-      return { ...st, messages: [hi], emotion: undefined, chatCount: (st.chatCount ?? 1) + 1 };
-    });
+    update((st) => ({
+      ...st,
+      messages: [],
+      facts: [],
+      mood: { ...BASELINE_MOOD },
+      moodLog: [],
+      emotion: undefined,
+      chatCount: (st.chatCount ?? 1) + 1,
+    }));
   }, [update]);
   const setPersonality = useCallback((p: Personality) => update((st) => ({ ...st, personality: p })), [update]);
   const showEmotion = useCallback((e: EmotionState["name"]) => {

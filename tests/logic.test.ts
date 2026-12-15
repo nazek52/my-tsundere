@@ -98,7 +98,8 @@ describe("эмоции и обида", () => {
     expect(detectEmotion("ты такая милая", { ...P, flirt: 0.8 }, undefined, 1000).name).toBe("flirt");
   });
   it("вспышка эмоции затухает, обида — нет", () => {
-    expect(currentEmotion({ name: "joy", intensity: 1, since: 0 }, 200_000).name).toBe("neutral");
+    expect(currentEmotion({ name: "anger", intensity: 1, since: 0 }, 200_000)).toMatchObject({ name: "joy", intensity: 0.3 });
+    expect(currentEmotion(undefined).name).toBe("joy");
     expect(currentEmotion({ name: "offended", intensity: 1, since: 0 }, 200_000).name).toBe("offended");
   });
   it("офлайн-ответ на грубость — обиженная реплика с эмоцией", () => {

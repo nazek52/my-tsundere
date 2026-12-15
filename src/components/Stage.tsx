@@ -85,7 +85,8 @@ function Skyline({ night }: { night: boolean }) {
 
 export default function Stage({ name, mood, speaking, emotion, lang, t, onPortrait }: Props) {
   const emo = currentEmotion(emotion);
-  const flash = emo.name !== "neutral" ? emo.name : null;
+  // всплывающий значок только при новой вспышке эмоции, не для фоновой радости
+  const flash = emo.since > 0 && emo.name !== "neutral" ? emo.name : null;
   // подпись: яркая эмоция важнее фонового настроения
   const label = emo.name !== "neutral" ? EMOTION_LABELS[emo.name][lang] : moodLabel(mood, lang);
   const emoji = emo.name !== "neutral" ? EMOTION_EMOJI[emo.name] : moodEmoji(mood);

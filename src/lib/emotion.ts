@@ -20,6 +20,10 @@ export interface EmotionState {
 }
 
 export const NEUTRAL: EmotionState = { name: "neutral", intensity: 0, since: 0 };
+/** Эмоция по умолчанию: лёгкая радость (Ая по натуре весёлая). */
+export const DEFAULT_EMOTION: EmotionState = { name: "joy", intensity: 0.3, since: 0 };
+/** Порог, ниже которого радость считается фоновой, а не вспышкой. */
+export const BASE_INTENSITY = 0.3;
 
 /** Сколько живёт вспышка эмоции (кроме обиды). */
 export const EMOTION_FADE_MS = 90_000;
@@ -52,15 +56,21 @@ export const EMOTION_EMOJI: Record<Emotion, string> = {
   surprise: "😮",
 };
 
-/** Текущая сила эмоции с учётом затухания. */
+/**
+ * Текущая эмоция с учётом затухания. Когда вспышка проходит, Ая возвращается
+ * к фоновой радости (DEFAULT_EMOTION).
+ */
 export function currentEmotion(e: EmotionState | undefined, now = Date.now()): EmotionState {
-  if (!e || e.name === "neutral") return NEUTRAL;
+  if (!e || e.name === "neutral") return DEFAULT_EMOTION;
   const age = now - e.since;
   // обида и слёзы не проходят сами (только извинение или долгое время)
-  if (e.name === "offended" || e.name === "crying") return age < OFFENDED_MAX_MS ? e : NEUTRAL;
+  if (e.name === "offended" || e.name === "crying") return age < OFFENDED_MAX_MS ? e : DEFAULT_EMOTION;
   const k = 1 - age / EMOTION_FADE_MS;
-  if (k <= 0.05) return NEUTRAL;
-  return { ...e, intensity: clamp(e.intensity * k, 0, 1) };
+  const faded = { ...e, intensity: clamp(e.intensity * k, 0, 1) };
+  // радость затухает до фоновой, остальные эмоции — до фоновой радости
+  if (e.name === "joy") return faded.intensity > BASE_INTENSITY ? faded : DEFAULT_EMOTION;
+  if (k <= 0.05) return DEFAULT_EMOTION;
+  return faded;
 }
 
 /* ---------- Характер, который пользователь настраивает сам ---------- */
@@ -139,7 +149,7 @@ export function detectEmotion(text: string, p: Personality, prev: EmotionState |
   if (has(t, SAD)) return mk("sadness", 0.6 + p.warmth * 0.4);
   if (has(t, SURPRISE) || /!\?|\?!/.test(t)) return mk("surprise", 0.8);
   if (s.score > 0) return mk("joy", clamp(0.5 + s.score * 0.25, 0, 1));
-  return cur.name === "neutral" ? NEUTRAL : cur;
+  return cur;
 }
 
 /** Проверка ответа LLM: неизвестная эмоция превращается в neutral. */
@@ -147,4 +157,27 @@ export function parseEmotion(name: unknown, intensity: unknown, now = Date.now()
   if (typeof name !== "string" || !(EMOTIONS as readonly string[]).includes(name)) return null;
   const i = Number(intensity);
   return { name: name as Emotion, intensity: clamp(Number.isFinite(i) ? i : 0.7, 0, 1), since: now };
+}
+
+/**
+ * Как эмоция от реплики сдвигает фоновое настроение (при силе 1).
+ * Так настроение меняется после каждого сообщения, а не только от явных слов.
+ */
+const MOOD_SHIFT: Record<Emotion, { valence: number; energy: number }> = {
+  neutral: { valence: 0, energy: 0 },
+  joy: { valence: 0.2, energy: 0.1 },
+  sadness: { valence: -0.2, energy: -0.1 },
+  crying: { valence: -0.35, energy: -0.15 },
+  anger: { valence: -0.2, energy: 0.25 },
+  disgust: { valence: -0.1, energy: 0.05 },
+  flirt: { valence: 0.2, energy: 0.15 },
+  embarrassed: { valence: 0.1, energy: 0.05 },
+  offended: { valence: -0.3, energy: 0.1 },
+  surprise: { valence: 0.05, energy: 0.2 },
+};
+
+export function emotionMoodShift(e: EmotionState | undefined): { valence: number; energy: number } {
+  if (!e || (e.name === "joy" && e.intensity <= BASE_INTENSITY)) return { valence: 0, energy: 0 };
+  const m = MOOD_SHIFT[e.name];
+  return { valence: Math.round(m.valence * e.intensity * 100) / 100, energy: Math.round(m.energy * e.intensity * 100) / 100 };
 }

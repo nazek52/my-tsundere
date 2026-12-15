@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { VRM, VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
-import { currentEmotion, type Emotion, type EmotionState } from "@/lib/emotion";
+import { BASE_INTENSITY, currentEmotion, type Emotion, type EmotionState } from "@/lib/emotion";
 import type { Mood } from "@/lib/types";
 
 interface Props {
@@ -30,8 +30,10 @@ const FACE: Record<Emotion, Record<string, number>> = {
   anger: { BRW_Angry: 1, EYE_Angry: 1, MTH_Angry: 1 },
   disgust: { BRW_Angry: 0.75, EYE_Joy_L: 0.6, EYE_Angry: 0.35, MTH_Sorrow: 0.6, MTH_E: 0.45 },
   flirt: { MTH_Fun: 1, BRW_Fun: 0.9, EYE_Joy: 0.3 },
-  embarrassed: { BRW_Sorrow: 0.75, EYE_Joy: 0.45, MTH_Fun: 0.35, MTH_U: 0.25 },
-  offended: { BRW_Angry: 0.9, EYE_Angry: 0.45, MTH_U: 0.8, MTH_Sorrow: 0.35 },
+  // смущение: робкая улыбка, глаза прищурены и опущены, сильный румянец
+  embarrassed: { BRW_Sorrow: 0.35, EYE_Joy: 0.5, MTH_Fun: 0.7 },
+  // обида: сердитые брови, надутые губы, без румянца и без улыбки
+  offended: { BRW_Angry: 1, EYE_Angry: 0.7, MTH_U: 0.95 },
   surprise: { BRW_Surprised: 1, EYE_Surprised: 1, MTH_Surprised: 0.9 },
 };
 const FACE_KEYS = [...new Set(["MTH_Fun", "BRW_Fun", "EYE_Joy", "EYE_Close_R", ...Object.values(FACE).flatMap((f) => Object.keys(f))])];
@@ -45,13 +47,13 @@ const HEAD: Record<Emotion, { x: number; y: number; z: number; gx: number; gy: n
   anger: { x: 0.08, y: 0, z: 0, gx: 0, gy: 0 },
   disgust: { x: -0.1, y: 0.16, z: -0.08, gx: 0.3, gy: 0 },
   flirt: { x: 0.04, y: 0, z: 0.16, gx: 0, gy: 0 },
-  embarrassed: { x: 0.14, y: -0.18, z: 0.1, gx: -0.7, gy: -0.5 },
-  offended: { x: -0.1, y: -0.42, z: -0.05, gx: -0.9, gy: 0.1 },
+  embarrassed: { x: 0.18, y: -0.08, z: 0.14, gx: -0.25, gy: -0.8 },
+  offended: { x: -0.12, y: -0.5, z: -0.06, gx: -1.0, gy: 0.15 },
   surprise: { x: -0.1, y: 0, z: 0, gx: 0, gy: 0.2 },
 };
 
 /** Румянец: непрозрачность при силе эмоции 1. */
-const BLUSH: Partial<Record<Emotion, number>> = { embarrassed: 1, flirt: 0.6, offended: 0.45, crying: 0.5, anger: 0.3 };
+const BLUSH: Partial<Record<Emotion, number>> = { embarrassed: 1, flirt: 0.55, crying: 0.45 };
 
 /** Кости рук: обычная поза и «руки скрещены на груди» (для обиды). */
 type Pose = Record<string, [number, number, number]>;
@@ -64,10 +66,11 @@ const ARMS_IDLE: Pose = {
   rightHand: [0.3, 0, -0.2],
 };
 const ARMS_CROSSED: Pose = {
-  leftUpperArm: [0.1, -0.7, 1.1],
-  rightUpperArm: [0.1, 0.72, -1.1],
-  leftLowerArm: [0, -2.2, 0.2],
-  rightLowerArm: [0, 2.2, -0.3],
+  // плечи выведены вперёд, чтобы предплечья лежали перед грудью, а не проходили сквозь неё
+  leftUpperArm: [0.2, -0.95, 1.05],
+  rightUpperArm: [0.2, 0.97, -1.05],
+  leftLowerArm: [0, -1.95, 0.15],
+  rightLowerArm: [0, 1.95, -0.25],
   leftHand: [0, 0, -0.15],
   rightHand: [0, 0, 0.15],
 };
@@ -290,7 +293,9 @@ export default function Avatar3D({ mood, speaking, emotion, loadingText, errorTe
         const { mood: m, speaking: sp, emotion: rawEmo } = stateRef.current;
         const emo = currentEmotion(rawEmo);
         // эмоции показываем ярко: даже средняя сила даёт выразительное лицо
-        const I = emo.name === "neutral" ? 0 : Math.min(1, 0.35 + emo.intensity * 0.85);
+        // фоновая радость — это спокойная улыбка, а не вспышка
+        const base = emo.name === "neutral" || (emo.name === "joy" && emo.intensity <= BASE_INTENSITY);
+        const I = base ? 0 : Math.min(1, 0.35 + emo.intensity * 0.85);
         // сглаживание не зависит от частоты кадров
         const k = (rate: number) => 1 - Math.exp(-dt * rate);
 
@@ -358,7 +363,7 @@ export default function Avatar3D({ mood, speaking, emotion, loadingText, errorTe
 
         // --- выражение лица
         // без яркой эмоции — мягкая улыбка, зависящая от настроения
-        const smile = m.valence > -0.15 ? THREE.MathUtils.clamp(0.55 + m.valence * 0.7, 0, 1) * (1 - I) : 0;
+        const smile = (base ? 0.85 : m.valence > -0.15 ? THREE.MathUtils.clamp(0.55 + m.valence * 0.7, 0, 1) : 0) * (1 - I);
         const recipe = FACE[emo.name];
         // флирт — периодически подмигивает правым глазом
         const wink = emo.name === "flirt" ? Math.max(0, Math.sin(t * 1.6)) ** 12 : 0;
