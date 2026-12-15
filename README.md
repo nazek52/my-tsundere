@@ -1,164 +1,179 @@
-# Ая — живой собеседник (tsundere)
+# My Tsundere — Aya, a living 3D AI companion
 
-**Живая версия:** https://zhivoy-sobesednik.vercel.app — открывается без регистрации, отвечает нейросеть Gemini (бесплатный тариф).
+🇷🇺 [Русская версия](README.ru.md)
 
-Тестовое задание №3 «Живой собеседник». Ая — AI-персонаж: студентка-архитектор 21 года из Астаны. У неё есть характер, друзья, настроение, память о собеседнике, свои сюжеты, которые развиваются между визитами, и реальные новости Казахстана со ссылками на источники. Поведение подстраивается под обратную связь, а все изменения видны в панели и сбрасываются одной кнопкой.
+**Live demo:** https://zhivoy-sobesednik.vercel.app (no sign-up; replies come from Google Gemini on the free tier).
 
-![Главный экран](docs/screenshots/desktop.png)
+Test assignment #3, "Living companion". Aya is an AI character with a 3D body, a personality, moods, real emotions on her face, a memory of you, her own life that goes on between your visits, and real news from Kazakhstan. She adapts to your feedback, and every change is visible in the side panel and can be reset with one button.
 
-## Быстрый запуск
+![Main screen](docs/screenshots/desktop.png)
+
+## Meet Aya
+
+Aya (Ая) is 21, a fourth-year architecture student in **Astana, Kazakhstan**. She was born in Karaganda, shares a flat on the Left Bank with her friend Madina, and works weekend shifts as a barista in a small café by the Yesil embankment. She dreams of designing houses that stay warm at minus thirty.
+
+- **Character:** curious, direct, with a dry sense of humour. She argues when she disagrees, honestly says "I don't know", and dislikes small talk. She is a bit of a tsundere: friendly by default, but she gets offended or angry if you are rude, and she can be brought to tears.
+- **Habits:** morning runs along the Yesil (indoors in winter), matcha, sketching buildings on the bus, a call to grandma every Sunday.
+- **Interests:** architecture and urbanism, winter running, indie music, Kazakh cuisine, board games.
+- **Friends:** Madina (flatmate, medical student, always on night shifts), Timur (classmate, bass player in the band Sary-Arka), Dana (childhood friend, studies in Almaty), Grandma Saule (makes the best baursaks).
+- **Languages:** Russian and English. She answers in the language you write in; the RU/EN button switches the interface.
+
+Her life events are fiction and are always labelled as such. News is real and always comes with a source link.
+
+## What she can do
+
+- **Talk about anything.** Replies come from Gemini, so she answers arbitrary questions in character, not only scripted ones. Without a key, an offline rule engine keeps her working.
+- **Show 9 emotions on her face:** joy, sadness, anger, disgust, flirt, embarrassment, offence, crying and surprise. Each face is built from separate VRoid morphs (brows, eyes, mouth), so anger looks angry rather than sad.
+- **Get offended.** She frowns, pouts, turns away and **crosses her arms**, answers coldly and stops starting conversations until you apologise.
+- **Cry.** Keep being rude while she is offended or sad and she bursts into tears (tears run down, shoulders shake). An apology calms her down.
+- **Blush and flirt.** Embarrassed Aya smiles shyly, blushes and looks down; flirting Aya winks. Flirting stays tasteful.
+- **Have a mood.** Positivity and energy change with every message and every life event, slowly drift back to baseline, and every change is logged with its reason.
+- **Remember you.** She picks up facts from the chat (your name, city, what you like) and uses them later.
+- **Live her own life.** Three storylines (her thesis, a half-marathon, Timur's gig) move forward while you are away.
+- **Start conversations.** After a pause she talks first, about the topic you liked most, sometimes with a real news story.
+- **Adapt to you.** 👍 / 👎 / "Change topic" / "Shorter" / "More detail" change topic weights and reply length; the panel shows what changed and why.
+- **Be customised.** The Personality tab has sliders for warmth, humour, sass, flirt and touchiness, plus free-text traits.
+- **Start fresh.** "New chat" opens an empty chat: she forgets you and returns to her default cheerful mood, while your personality and adaptation settings stay.
+- **Look alive.** She breathes, shifts her weight, blinks, nods while talking, follows the cursor, and the sky behind her matches the real time in Astana.
+
+![Aya's emotions](docs/screenshots/emotions.png)
+
+| Crying | Personality | Offended vs embarrassed |
+|---|---|---|
+| ![](docs/screenshots/crying.png) | ![](docs/screenshots/personality.png) | ![](docs/screenshots/offended-vs-embarrassed.png) |
+
+## Quick start
 
 ```bash
 npm install
 npm run dev        # http://localhost:3000
-npm test           # 13 автотестов логики (адаптация, настроение, сюжеты, память, RSS)
+npm test           # 20 logic tests (adaptation, mood, emotions, storylines, memory, RSS)
 ```
 
-Ключи не обязательны. Без ключа Ая отвечает локальной моделью поведения (ответ помечен «офлайн-ответ»). Чтобы включить LLM:
+No keys are required. Without a key Aya replies with a local behaviour engine (the reply is marked "offline reply"). To enable the LLM:
 
 ```bash
 cp .env.example .env.local
-# вписать LLM_API_KEY — бесплатный ключ Google Gemini: https://aistudio.google.com/apikey
+# set LLM_API_KEY to a free Google Gemini key: https://aistudio.google.com/apikey
 ```
 
-Подходит любой OpenAI-совместимый API (`LLM_BASE_URL`, `LLM_MODEL`), например Groq. Ключ используется только на сервере (`/api/chat`) и в браузер не попадает. Если основная модель перегружена (HTTP 429/503), запрос автоматически повторяется на запасных моделях из `LLM_FALLBACK_MODELS` (по умолчанию `gemini-3.6-flash`, `gemini-3.1-flash-lite`, `gemini-3.8-flash`), и только потом включается офлайн-движок. Основная модель по умолчанию — `gemini-3.5-flash-lite`: она отвечает примерно за секунду и у неё самые щедрые бесплатные лимиты. Модель, получившая 429, пропускается на минуту, чтобы не терять время.
+Any OpenAI-compatible API works (`LLM_BASE_URL`, `LLM_MODEL`), for example Groq. The key is used only on the server (`/api/chat`) and never reaches the browser. The default model is `gemini-3.5-flash-lite`: it replies in about a second and has the most generous free limits. If it is overloaded (HTTP 429/503) or errors, the request is retried on fallback models from `LLM_FALLBACK_MODELS` (default `gemini-3.6-flash`, `gemini-3.1-flash-lite`, `gemini-3.8-flash`), and only then the offline engine answers. A model that returned 429 is skipped for a minute.
 
-## Как проверить (5 минут)
+## How to check it (5 minutes)
 
-1. Откройте страницу. Ая здоровается, в чате появляется фиолетовая карточка **«Из жизни Аи · вымысел»**, и это событие уже повлияло на её настроение (вкладка «Состояние» → «Что меняло настроение»).
-2. Напишите «Привет, меня зовут …, я люблю …». Во вкладке «Состояние» появится блок «Ая помнит о вас».
-3. Напишите по-английски, и Ая ответит по-английски. Кнопка EN/RU переключает интерфейс.
-4. Под ответами Аи нажмите 👍 / 👎 / «Другая тема» / «Короче». Во вкладке «Адаптация» меняются полосы весов (серая черта — начальное значение), а в списке «Что изменило поведение» видно сигнал и `было → стало`.
-5. Помолчите около 2,5 минут. Ая сама начнёт разговор на тему с самым большим весом, иногда с реальной новостью (зелёная карточка со ссылкой). Если ответить, инициатива растёт, если проигнорировать, падает.
-6. Вкладка «Жизнь» → «Продвинуть время на 6 часов»: сюжет продвигается, настроение меняется. То же происходит само, если закрыть вкладку и вернуться через 6+ часов.
-7. «Сбросить адаптацию» возвращает начальные веса, а «Начать заново» стирает всё.
-8. Сбой сети: остановите сервер и отправьте сообщение. Появится красная плашка с кнопкой «Повторить», при этом сообщение пользователя сохранено.
+The interface opens in Russian; press **EN** in the header to switch.
 
-## Архитектура
+1. Open the page. Aya says hello, a purple **"From Aya's life · fiction"** card appears, and that event has already changed her mood (State tab → "What changed the mood").
+2. Write "Hi, my name is …, I love …". A block "Aya remembers about you" appears in the State tab.
+3. Write in English and she answers in English; write in Russian and she switches back.
+4. Be rude: she gets offended and crosses her arms. Keep going and she cries. Say "sorry" and she forgives you. Compliment her and she blushes or flirts, depending on the Personality sliders.
+5. Under her replies press 👍 / 👎 / "Change topic" / "Shorter". In the Adaptation tab the weight bars change (the grey tick is the initial value), and "What changed the behaviour" shows the signal and `before → after`.
+6. Stay silent for about 2.5 minutes. Aya starts talking on the topic with the highest weight, sometimes with real news (a green card with a link). Answering raises her initiative; ignoring her lowers it.
+7. Life tab → "Skip 6 hours ahead": a storyline moves forward and her mood changes. The same happens by itself if you close the tab and come back after 6+ hours.
+8. "Reset adaptation" restores the initial weights; "New chat" wipes the conversation and memory; "Start over" erases everything.
+9. Network failure: stop the server and send a message. A red banner with a "Retry" button appears, and your message is kept.
+
+## Architecture
 
 ```
 src/
-  data/character.ts     личность, друзья, сюжеты, темы (неизменяемая основа)
-  lib/adaptation.ts     веса тем, инициатива, подробность; правила и сигналы
-  lib/mood.ts           настроение (позитив/энергия), затухание, выражение лица
-  lib/life.ts           сюжеты между сессиями
-  lib/facts.ts          извлечение фактов о собеседнике (офлайн)
-  lib/demo.ts           офлайн-движок ответов (без LLM)
-  lib/prompt.ts         системный промпт для LLM
-  lib/rss.ts            разбор RSS/Atom
-  lib/store.ts          сохранение состояния в localStorage
-  app/api/chat          LLM (OpenAI-совместимый API) с откатом на офлайн-движок
-  app/api/news          реальные новости из RSS, кэш 30 минут, откат на примеры
-  components/Avatar3D   3D-модель VRM (three.js + @pixiv/three-vrm)
-  components/Stage      сцена: небо по времени Астаны, снег, город, карточка настроения
+  data/character.ts     personality, friends, storylines, topics (fixed base)
+  lib/adaptation.ts     topic weights, initiative, verbosity; rules and signals
+  lib/emotion.ts        9 emotions, offline detection, personality, apology, mood shift
+  lib/mood.ts           mood (positivity/energy), decay, facial expression
+  lib/life.ts           storylines between sessions
+  lib/facts.ts          extracting facts about the user (offline)
+  lib/demo.ts           offline reply engine (no LLM)
+  lib/prompt.ts         system prompt for the LLM
+  lib/rss.ts            RSS/Atom parsing
+  lib/store.ts          saving state to localStorage
+  app/api/chat          LLM (OpenAI-compatible API) with fallback models and offline engine
+  app/api/news          real news from RSS, 30-minute cache, sample fallback
+  components/Avatar3D   VRM 3D model (three.js + @pixiv/three-vrm): faces, arms, tears, blush
+  components/Stage      scene: Astana-time sky, snow, city skyline, mood card
   components/Chat, SidePanel, Companion
 ```
 
-**Стек:** Next.js 16 (App Router), TypeScript, Tailwind CSS 4, three.js, @pixiv/three-vrm, @fontsource, Vitest.
+**Stack:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, three.js, @pixiv/three-vrm, @fontsource, Vitest. Hosted on Vercel (free Hobby plan).
 
-### Ключевые решения
+### Key decisions
 
-- **Состояние в браузере (localStorage)**, а не в базе данных: проект запускается без регистрации и платных сервисов, и у каждого проверяющего своя Ая. Ключ: `zhivoy-sobesednik:v1`.
-- **Сохранение до запроса.** Сообщение пользователя записывается в состояние до вызова LLM, поэтому сбой внешнего сервиса не теряет историю.
-- **Два уровня отказоустойчивости.** Если LLM вернула ошибку или нет ключа, сервер отвечает офлайн-движком (метка «офлайн-ответ»). Если недоступен сам сервер, клиент показывает ошибку с кнопкой «Повторить».
-- **Личность отделена от адаптации.** `character.ts` не меняется. Обратная связь меняет только веса тем, инициативу и длину ответов, а промпт прямо запрещает менять личность.
-- **Вымысел отделён от фактов.** События жизни показываются фиолетовыми карточками «вымысел». Новости показываются зелёными карточками с источником и ссылкой. LLM запрещено придумывать новости: она получает только реальный заголовок из RSS.
-- **LLM возвращает JSON**: `reply`, `topic`, `mood_delta`, `user_facts`. Изменение настроения ограничено ±0.3 за реплику.
-- **3D-модель**: настроение задаёт выражение лица (happy/sad/angry/relaxed), во время ответа двигается рот, есть моргание и дыхание. Грустная Ая опускает голову.
+- **State lives in the browser (localStorage)**, not in a database: the project runs without sign-up or paid services, and every reviewer gets their own Aya. Key: `zhivoy-sobesednik:v1`.
+- **Save before the request.** The user's message is written to state before the LLM call, so an external failure never loses history.
+- **Two layers of fault tolerance.** If the LLM fails or there is no key, the server answers with the offline engine (marked "offline reply"). If the server itself is unreachable, the client shows an error with a "Retry" button.
+- **Base personality is separate from adaptation.** `character.ts` never changes. Feedback changes only topic weights, initiative and reply length; the Personality tab changes tone and reactions, and the prompt forbids the LLM from rewriting who she is.
+- **Fiction is separate from facts.** Life events are purple "fiction" cards. News is green cards with a source and link. The LLM is not allowed to invent news: it only gets real headlines from RSS.
+- **The LLM returns JSON:** `reply`, `topic`, `emotion`, `mood_delta`, `user_facts`. Mood change is capped at ±0.3 per message. The server double-checks the emotion against the personality (for example, low touchiness turns offence into anger), and raw JSON is never shown in the chat.
+- **Emotions are a fast layer over a slow mood.** A flash of emotion fades in 90 seconds back to light joy; offence and crying last until an apology (or 15 minutes).
 
-### Дизайн
+### Design
 
-Светлая тема в белом, фиолетовом и розовом: белые карточки на лавандовом фоне, фиолетово-розовый градиент на главных кнопках, глубокий сливовый цвет текста (контраст ≥ 4.5:1). Небо на сцене пастельное днём и фиолетовое ночью. Заголовки набраны антиквой **Playfair Display**, акцентное слово выделено курсивом и цветом («Привет. *Я Ая.*»), основной текст — **Manrope**. Оба шрифта с кириллицей и подключены локально через `@fontsource`.
+A light theme in white, purple and pink: white cards on a lavender background, a purple-to-pink gradient on primary buttons, deep plum text (contrast ≥ 4.5:1). The sky is pastel during the day and violet at night. Headings use **Playfair Display**, body text uses **Manrope**, both with Cyrillic and loaded locally via `@fontsource`. SVG icons (lucide) have `aria-label`s, focus is visible, buttons on mobile are at least 44×44 px, animations respect `prefers-reduced-motion`. On a phone the scene sits on top with a close-up of her face and the panel opens with a button.
 
-- **Шапка и бегущая строка.** Курсивный логотип, навигация по разделам панели, кнопки-«пилюли» («Новая тема» просит Аю самой начать разговор). Ниже бесконечная строка из того, из чего состоит жизнь Аи: «Астана ✦ Архитектура ✦ Зимний бег ✦ Матча…».
-- **Заставка.** При загрузке имя «Ая» проявляется и растворяется.
-- **Живая сцена.** Небо за Аей совпадает с реальным временем Астаны (UTC+5), идёт снег, силуэт города в два слоя, вращается круговая надпись «Живой собеседник · Астана». Ая дышит, переносит вес, кивает, когда говорит, и следит взглядом за курсором. Её 3D-портрет используется как аватарка.
-- **Настроение видно сразу:** выражение лица, карточка с полосками, тёплое свечение или холодная дымка, всплывающие 💖 / 💧 / 💢.
-- **Чат различает типы сообщений:** фиолетово-розовые пузыри пользователя, светлые реплики Аи, вымышленные события — курсивной цитатой между линиями, новости — карточкой с источником, ошибки — с кнопкой «Повторить».
-- **Доступность:** SVG-иконки (lucide) с `aria-label`, контраст текста ≥ 4.5:1, видимый фокус, кнопки на телефоне от 44×44 px, анимации отключаются при `prefers-reduced-motion`.
-- **Адаптивность:** на телефоне сцена сверху с крупным планом лица, панель открывается кнопкой.
-
-| Приветствие | Состояние и память | Жизнь и сюжеты | Телефон |
+| Welcome | State and memory | Life and storylines | Phone |
 |---|---|---|---|
 | ![](docs/screenshots/welcome.png) | ![](docs/screenshots/state.png) | ![](docs/screenshots/life.png) | ![](docs/screenshots/mobile.png) |
 
-## Данные и внешние сервисы
+## Data and external services
 
-| Что | Откуда | Ключ | Если недоступно |
-|---|---|---|---|---|
-| Ответы | Google Gemini (бесплатный тариф) или другой OpenAI-совместимый API | `LLM_API_KEY`, необязателен | офлайн-движок `lib/demo.ts` |
-| Новости | RSS [Tengrinews](https://tengrinews.kz/news.rss), [The Astana Times](https://astanatimes.com/feed/) | нет | примеры из `src/data/news-sample.json` с пометкой «Пример (лента недоступна)» |
-| 3D-модель | `public/models/aya.vrm` | нет | сообщение «3D не загрузилось», чат работает |
-
-Новости про Астану поднимаются наверх списка.
-
-## Адаптация
-
-**Сигналы и правила** (`src/lib/adaptation.ts`, `RULES`):
-
-| Сигнал | Параметр | Изменение |
+| What | Source | Key | If unavailable |
 |---|---|---|---|
-| 👍 под ответом | вес темы ответа | +0.10 |
-| 👎 под ответом | вес темы ответа | −0.15 |
-| «Другая тема» | вес темы ответа | −0.10, и Ая сразу предлагает другую тему |
-| «Короче» / «Подробнее» | подробность | −0.15 / +0.15 |
-| Ответ на реплику, которую Ая начала сама | инициатива | +0.05 |
-| Реплику Аи проигнорировали | инициатива | −0.10 |
+| Replies | Google Gemini (free tier) or another OpenAI-compatible API | `LLM_API_KEY`, optional | fallback models, then the offline engine `lib/demo.ts` |
+| News | RSS from [Tengrinews](https://tengrinews.kz/news.rss) and [The Astana Times](https://astanatimes.com/feed/) | none | samples from `src/data/news-sample.json` labelled "Sample (feed unavailable)" |
+| 3D model | `public/models/aya.vrm` | none | "3D failed to load" message, chat keeps working |
+| Hosting | Vercel Hobby (free) | none | run locally with `npm run dev` |
 
-**Начальные значения:** веса тем: новости 0.5, учёба 0.6, бег 0.4, друзья 0.5, музыка 0.4, еда 0.3, жизнь собеседника 0.6; инициатива 0.5; подробность 0.5.
+News about Astana is shown first.
 
-**Ограничения:** вес темы 0.05–1 (тема никогда не исчезает полностью), инициатива и подробность 0–1. Каждый сигнал на сообщение учитывается один раз.
+## Adaptation
 
-**На что влияет:**
-- веса тем определяют, о чём Ая заговорит сама (взвешенный случайный выбор), и передаются в промпт LLM;
-- инициатива задаёт паузу до самостоятельной реплики: 240 с при 0 и 45 с при 1 (`idleDelaySec`);
-- подробность задаёт длину ответа в промпте (1–2, 2–4 или 4–6 предложений).
+**Signals and rules** (`src/lib/adaptation.ts`, `RULES`):
 
-**Где видно:** вкладка «Адаптация» показывает текущие значения, начальные (серая черта), последние 10 сигналов с `было → стало` и раскрывающийся список правил.
+| Signal | Parameter | Change |
+|---|---|---|
+| 👍 under a reply | weight of the reply's topic | +0.10 |
+| 👎 under a reply | weight of the reply's topic | −0.15 |
+| "Change topic" | weight of the reply's topic | −0.10, and Aya immediately suggests another topic |
+| "Shorter" / "More detail" | verbosity | −0.15 / +0.15 |
+| Replying to a message Aya started herself | initiative | +0.05 |
+| Ignoring Aya's message | initiative | −0.10 |
 
-**Сброс:** «Сбросить адаптацию» возвращает начальные значения и очищает сигналы, а память, история и сюжеты остаются. «Начать заново» очищает localStorage целиком.
+**Initial values:** topic weights: news 0.5, studies 0.6, running 0.4, friends 0.5, music 0.4, food 0.3, the user's life 0.6; initiative 0.5; verbosity 0.5.
 
-## Настроение, память, сюжеты
+**Bounds:** topic weight 0.05–1 (a topic never disappears completely), initiative and verbosity 0–1. Each signal counts once per message.
 
-- **Настроение:** два числа от −1 до 1 (позитив и энергия). Его меняют реплики пользователя (`mood_delta` от LLM или словарь тональности офлайн) и события жизни. Между визитами оно возвращается к базовому (0.2 / 0.3), половина пути проходит за 12 часов. Каждое изменение записывается с причиной.
-- **Память:** последние 300 сообщений и до 40 фактов о собеседнике. Факты извлекает LLM или офлайн-шаблоны («меня зовут…», «я живу в…», «я люблю…»).
-- **Сюжеты:** 3 линии (диплом, полумарафон, концерт группы Тимура) по 3–4 шага. За каждые 6 часов отсутствия происходит одно событие, не больше 2 за визит. Выбирается сюжет, который дольше всех стоял на месте.
+**What it affects:**
+- topic weights decide what Aya brings up herself (weighted random choice) and are passed to the LLM prompt;
+- initiative sets the pause before she speaks first: 240 s at 0, 45 s at 1 (`idleDelaySec`);
+- verbosity sets reply length in the prompt (1–2, 2–4 or 4–6 sentences).
 
-## Эмоции, обида и характер
+**Personality** (Personality tab) is a second set of adjustable parameters: warmth, humour, sass, flirt and touchiness (0–1, initial 0.7 / 0.5 / 0.4 / 0.5 / 0.5) and free-text traits up to 200 characters. They go into the LLM prompt and the offline rules (for example, with flirt ≥ 0.6 a compliment makes her flirt rather than blush; with touchiness < 0.35 rudeness makes her angry rather than offended).
 
-Поверх медленного настроения (позитив/энергия) у Аи есть **яркая эмоция**: радость, грусть, злость, отвращение, флирт, смущение, обида, слёзы, удивление. Её выбирает LLM (поле `emotion` в JSON-ответе), а без ключа — правила в `src/lib/emotion.ts` (`detectEmotion`).
+**Where to see it:** the Adaptation tab shows current values, initial values (grey tick), the last 10 signals with `before → after`, and an expandable list of rules. The State tab shows the current emotion and "What changed the mood".
 
-- По умолчанию Ая в лёгкой радости (спокойная улыбка). Вспышка эмоции затухает за 90 секунд, и она возвращается к радости.
-- Каждая эмоция сдвигает настроение (`emotionMoodShift`): радость и флирт поднимают позитив, грусть, обида и слёзы опускают, злость и удивление добавляют энергии. Причина видна в «Что меняло настроение». **Обида и слёзы не проходят сами**: Ая отвечает холодно, сама не начинает разговор, пока пользователь не извинится (или 15 минут).
-- Грубость обидчивую Аю обижает, а необидчивую злит. Если грубить обиженной или грустной Ае, она **плачет**. Извинение превращает обиду в радость, а слёзы — в грусть.
-- Лицо собирается из отдельных морфов VRoid (брови, глаза, рот), поэтому злость читается как злость, а не грусть. Обиженная Ая хмурится, надувает губы, отворачивается и **скрещивает руки** (без румянца и улыбки), а смущённая робко улыбается, краснеет и опускает взгляд, флиртующая подмигивает, у плачущей текут слёзы и вздрагивают плечи.
-- Во вкладке «Состояние» можно посмотреть каждую эмоцию на 4 секунды, на диалог это не влияет.
+**Reset:** "Reset adaptation" restores initial values and clears signals (memory, history and storylines stay). "Reset personality" restores the default character. "New chat" clears the conversation, memory, mood and emotion. "Start over" clears localStorage completely.
 
-**Характер** (вкладка «Характер»): теплота, юмор, дерзость, флирт, обидчивость (0–1) и свои черты текстом до 200 символов. Начальные значения: 0.7 / 0.5 / 0.4 / 0.5 / 0.5. Характер попадает в промпт LLM и в офлайн-правила (например, при флирте ≥ 0.6 на комплимент она флиртует, а не смущается; при обидчивости < 0.35 злится, а не обижается). Хранится в `localStorage` вместе с остальным состоянием, кнопка «Вернуть характер по умолчанию» сбрасывает его.
+## Mood, memory, storylines
 
-![Эмоции Аи](docs/screenshots/emotions.png)
+- **Mood:** two numbers from −1 to 1 (positivity and energy). User messages (`mood_delta` from the LLM plus the shift of the detected emotion, or a sentiment dictionary offline) and life events change it. Between visits it drifts back to baseline (0.2 / 0.3) with a 12-hour half-life. Every change is logged with its reason.
+- **Memory:** the last 300 messages and up to 40 facts about the user, extracted by the LLM and by offline patterns ("my name is…", "I live in…", "I love…"), without duplicates.
+- **Storylines:** 3 lines (thesis, half-marathon, Timur's gig) of 3–4 steps each. One event happens per 6 hours of absence, at most 2 per visit. The storyline that has been still the longest goes next.
 
-| Слёзы | Характер |
-|---|---|
-| ![](docs/screenshots/crying.png) | ![](docs/screenshots/personality.png) |
+## Known limitations
 
-**Новый чат** (кнопка в шапке): открывается пустой чат, Ая забывает всё, что знала о собеседнике, настроение и эмоция возвращаются к начальным. Характер и адаптация — это настройки, они сохраняются (у них свои кнопки сброса).
+- The offline engine is much simpler than the LLM: it works on templates and keywords. A key is needed for a real conversation.
+- State lives in one browser: there is no sync between devices.
+- In offline mode topic and sentiment detection uses a dictionary and can be wrong.
+- The Gemini free tier is rate-limited per minute: under load Aya answers with a fallback model and, as a last resort, the offline engine.
+- Free LLM model names change over time: if `LLM_MODEL` stops working, use a current name from the provider's docs.
+- Storylines are pre-written (10 events). Once they end, no new events appear.
+- Aya speaks only Russian and English.
 
-## Известные ограничения
+## Licences
 
-- Офлайн-движок заметно проще LLM: он работает по шаблонам и ключевым словам. Для живого разговора нужен ключ.
-- Состояние живёт в одном браузере: синхронизации между устройствами нет.
-- В офлайн-режиме определение темы и тональности работает по словарю и может ошибаться.
-- Названия моделей у бесплатных LLM-провайдеров меняются: если `LLM_MODEL` перестал работать, укажите актуальное имя из документации провайдера.
-- Сюжеты заранее написаны (10 событий). После их окончания новые события не появляются.
-- Ая отвечает только на русском и английском.
-- В этой версии LLM-режим не проверялся с реальным ключом (в среде разработки не было ключа). Проверены офлайн-режим, сборка и автотесты.
+- Code: MIT.
+- 3D model: "千駄ヶ谷渋 / Sendagaya Shibu" (AvatarSample_D) by VRoid Project, released as CC0 ([OpenGameArt](https://opengameart.org/content/vroid-studio-cc0-models), [VRoid Hub](https://hub.vroid.com/characters/675572020956181239/models/4479743608263344465)). Modification, redistribution and commercial use are allowed, attribution is not required. Aya's name, age and biography were made up for this project.
 
-## Лицензии
+## AI chat history
 
-- Код: MIT.
-- 3D-модель: «千駄ヶ谷渋 / Sendagaya Shibu» (AvatarSample_D) от VRoid Project, распространяется как CC0 ([OpenGameArt](https://opengameart.org/content/vroid-studio-cc0-models), [VRoid Hub](https://hub.vroid.com/characters/675572020956181239/models/4479743608263344465)). Разрешены изменение, распространение и коммерческое использование, указывать автора не обязательно. Имя, возраст и биография Аи придуманы для этого проекта.
-
-## История работы с AI
-
-Проект сделан вместе с Claude (Anthropic) в Claude Code. Диалог с планированием и разработкой лежит в [`docs/ai-history.md`](docs/ai-history.md).
+The project was built together with Claude (Anthropic) in Claude Code. The planning and development conversation is in [`docs/ai-history.md`](docs/ai-history.md).
