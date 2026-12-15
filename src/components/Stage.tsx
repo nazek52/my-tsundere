@@ -16,6 +16,7 @@ interface Props {
   flash: ExpressionName | null;
   lang: "ru" | "en";
   t: { loadingModel: string; modelError: string; valence: string; energy: string; city: string };
+  onPortrait?: (url: string) => void;
 }
 
 /** Час в Астане (UTC+5) — небо за героиней совпадает с её реальным временем суток. */
@@ -45,6 +46,15 @@ function Skyline({ night }: { night: boolean }) {
   const fill = night ? "#1d1a3f" : "#5b6fb3";
   const win = night ? "#ffd98a" : "transparent";
   return (
+    <>
+    {/* дальний слой города: светлее и ниже, создаёт глубину */}
+    <svg viewBox="0 0 400 120" preserveAspectRatio="xMidYMax slice" className="absolute inset-x-0 bottom-0 h-[46%] w-full" aria-hidden>
+      <g fill={night ? "#3a2f74" : "#9fb3e6"} opacity={night ? 0.8 : 0.5}>
+        <rect x="10" y="58" width="22" height="62" /><rect x="58" y="40" width="18" height="80" /><rect x="90" y="66" width="30" height="54" />
+        <polygon points="150,120 160,36 170,120" /><rect x="175" y="52" width="20" height="68" /><rect x="214" y="44" width="16" height="76" />
+        <path d="M240 120 V60 Q258 38 276 60 V120Z" /><rect x="318" y="50" width="22" height="70" /><rect x="352" y="62" width="30" height="58" />
+      </g>
+    </svg>
     <svg viewBox="0 0 400 120" preserveAspectRatio="xMidYMax slice" className="absolute inset-x-0 bottom-0 h-[38%] w-full" aria-hidden>
       <g fill={fill} opacity={night ? 0.95 : 0.55}>
         <rect x="0" y="70" width="40" height="50" />
@@ -68,10 +78,11 @@ function Skyline({ night }: { night: boolean }) {
         ))}
       </g>
     </svg>
+    </>
   );
 }
 
-export default function Stage({ name, mood, speaking, flash, lang, t }: Props) {
+export default function Stage({ name, mood, speaking, flash, lang, t, onPortrait }: Props) {
   const [hour, setHour] = useState(() => astanaHour());
   useEffect(() => {
     const id = setInterval(() => setHour(astanaHour()), 60_000);
@@ -110,8 +121,9 @@ export default function Stage({ name, mood, speaking, flash, lang, t }: Props) {
         <span key={f.key} className="flake" style={{ left: `${f.left}%`, width: f.size, height: f.size, animationDuration: `${f.dur}s`, animationDelay: `${f.delay}s`, ["--drift" as string]: `${f.drift}px` }} />
       ))}
 
+      <div className="pointer-events-none absolute bottom-[6%] left-1/2 h-16 w-2/3 -translate-x-1/2 rounded-[100%] bg-black/25 blur-2xl" />
       <div className="absolute inset-0">
-        <Avatar3D mood={mood} speaking={speaking} flash={flash} loadingText={t.loadingModel} errorText={t.modelError} />
+        <Avatar3D mood={mood} speaking={speaking} flash={flash} loadingText={t.loadingModel} errorText={t.modelError} onPortrait={onPortrait} />
       </div>
 
       {flash && FLASH_EMOJI[flash] && (

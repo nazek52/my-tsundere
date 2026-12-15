@@ -61,6 +61,7 @@ export default function Companion() {
   const [flash, setFlash] = useState<ExpressionName | null>(null);
   const [news, setNews] = useState<{ items: NewsItem[]; sample: boolean; loading: boolean }>({ items: [], sample: false, loading: true });
   const [panelOpen, setPanelOpen] = useState(false);
+  const [portrait, setPortrait] = useState<string | null>(null);
   const [saveError] = useState(() => !storageWorks());
   const stateRef = useRef<AppState | null>(state);
 
@@ -268,7 +269,10 @@ export default function Companion() {
   return (
     <div className="dots flex h-dvh flex-col gap-3 p-2 sm:p-3 lg:p-4">
       <header className="glass flex items-center gap-3 rounded-2xl px-4 py-2 shadow-sm ring-1 ring-white/70">
-        <div className="wiggle flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-plum to-candy font-display text-sm text-white shadow-md">{CHARACTER.name[state.lang][0]}</div>
+        <div className="wiggle relative flex h-10 w-10 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-plum to-candy font-display text-sm text-white shadow-md">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {portrait ? <img src={portrait} alt="" className="h-full w-full object-cover" /> : CHARACTER.name[state.lang][0]}
+        </div>
         <div className="min-w-0 flex-1">
           <div className="font-display text-base leading-tight">
             {CHARACTER.name[state.lang]} <span className="text-candy">✦</span> <span className="hidden font-sans text-sm font-bold text-ink/50 sm:inline">{t.tagline}</span>
@@ -287,10 +291,10 @@ export default function Companion() {
 
       <div className="relative flex min-h-0 flex-1 flex-col gap-3 md:flex-row">
         <section className="h-60 shrink-0 sm:h-72 md:h-auto md:w-[36%] md:max-w-md">
-          <Stage name={CHARACTER.name[state.lang]} mood={state.mood} speaking={speaking} flash={flash} lang={state.lang} t={t} />
+          <Stage name={CHARACTER.name[state.lang]} mood={state.mood} speaking={speaking} flash={flash} lang={state.lang} t={t} onPortrait={setPortrait} />
         </section>
         <main className="glass flex min-h-0 flex-1 flex-col overflow-hidden rounded-[28px] shadow-sm ring-1 ring-white/70">
-          <Chat state={state} t={t} busy={busy} onSend={send} onFeedback={feedback} saveError={saveError} />
+          <Chat state={state} t={t} busy={busy} portrait={portrait} label={label} onSend={send} onFeedback={feedback} saveError={saveError} />
         </main>
         <aside
           className={`${panelOpen ? "absolute inset-0 z-20 block" : "hidden"} scroll-soft overflow-y-auto rounded-[28px] bg-white/95 shadow-xl ring-1 ring-white/70 lg:static lg:block lg:w-80 lg:bg-white/60 lg:shadow-sm lg:backdrop-blur`}

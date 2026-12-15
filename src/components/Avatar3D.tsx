@@ -13,15 +13,21 @@ interface Props {
   flash: ExpressionName | null;
   loadingText: string;
   errorText: string;
+  /** Снимок лица (PNG data URL) для аватарки в чате. */
+  onPortrait?: (url: string) => void;
 }
 
 /**
  * 3D-персонаж: модель Сэндагая Сибу (VRoid Project, CC0), формат VRM.
  * Настроение задаёт выражение лица, во время ответа двигается рот, есть дыхание и моргание.
  */
-export default function Avatar3D({ mood, speaking, flash, loadingText, errorText }: Props) {
+export default function Avatar3D({ mood, speaking, flash, loadingText, errorText, onPortrait }: Props) {
   const mountRef = useRef<HTMLDivElement>(null);
   const stateRef = useRef({ mood, speaking, flash });
+  const portraitRef = useRef(onPortrait);
+  useEffect(() => {
+    portraitRef.current = onPortrait;
+  }, [onPortrait]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
 
   useEffect(() => {
@@ -95,6 +101,41 @@ export default function Avatar3D({ mood, speaking, flash, loadingText, errorText
     const ro = new ResizeObserver(resize);
     ro.observe(mount);
 
+    // взгляд следит за курсором (или пальцем)
+    const pointer = { x: 0, y: 0, sx: 0, sy: 0 };
+    const onPointer = (e: PointerEvent) => {
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -((e.clientY / window.innerHeight) * 2 - 1);
+    };
+    window.addEventListener("pointermove", onPointer);
+
+    // снимок лица для аватарки
+    let frames = 0;
+    const takePortrait = () => {
+      const size = 192;
+      const rt = new THREE.WebGLRenderTarget(size, size, { samples: 4 });
+      rt.texture.colorSpace = THREE.SRGBColorSpace;
+      const pc = new THREE.PerspectiveCamera(20, 1, 0.1, 10);
+      pc.position.set(0, 1.43, 0.95);
+      pc.lookAt(0, 1.4, 0);
+      renderer.setRenderTarget(rt);
+      renderer.setClearColor(0x000000, 0);
+      renderer.clear();
+      renderer.render(scene, pc);
+      const px = new Uint8Array(size * size * 4);
+      renderer.readRenderTargetPixels(rt, 0, 0, size, size, px);
+      renderer.setRenderTarget(null);
+      rt.dispose();
+      const c = document.createElement("canvas");
+      c.width = c.height = size;
+      const ctx = c.getContext("2d");
+      if (!ctx) return;
+      const img = ctx.createImageData(size, size);
+      for (let y = 0; y < size; y++) img.data.set(px.subarray((size - 1 - y) * size * 4, (size - y) * size * 4), y * size * 4);
+      ctx.putImageData(img, 0, 0);
+      portraitRef.current?.(c.toDataURL("image/png"));
+    };
+
     const clock = new THREE.Clock();
     let nextBlink = 2;
     let blinkT = -1;
@@ -107,19 +148,36 @@ export default function Avatar3D({ mood, speaking, flash, loadingText, errorText
       if (vrm) {
         const h = vrm.humanoid;
         const { mood: m, speaking: sp, flash: fl } = stateRef.current;
-        // поза: руки вниз, лёгкое дыхание и покачивание
-        h.getNormalizedBoneNode("leftUpperArm")?.rotation.set(0, 0, 1.2 + Math.sin(t * 0.8) * 0.02);
-        h.getNormalizedBoneNode("rightUpperArm")?.rotation.set(0, 0, -1.2 - Math.sin(t * 0.8) * 0.02);
-        h.getNormalizedBoneNode("leftLowerArm")?.rotation.set(0, 0, 0.15);
-        h.getNormalizedBoneNode("rightLowerArm")?.rotation.set(0, 0, -0.15);
+        // естественная поза: руки вниз и чуть согнуты, вес переносится с ноги на ногу
+        const breath = Math.sin(t * 1.6);
+        const sway = Math.sin(t * 0.55);
+        h.getNormalizedBoneNode("leftUpperArm")?.rotation.set(0, -0.18, 1.22 + breath * 0.015);
+        h.getNormalizedBoneNode("rightUpperArm")?.rotation.set(0, 0.18, -1.22 - breath * 0.015);
+        h.getNormalizedBoneNode("leftLowerArm")?.rotation.set(0, -0.55 - sway * 0.04, 0.12);
+        h.getNormalizedBoneNode("rightLowerArm")?.rotation.set(0, 0.55 - sway * 0.04, -0.12);
+        h.getNormalizedBoneNode("leftHand")?.rotation.set(0.3, 0, 0.2);
+        h.getNormalizedBoneNode("rightHand")?.rotation.set(0.3, 0, -0.2);
+        const hips = h.getNormalizedBoneNode("hips");
+        if (hips) hips.rotation.z = sway * 0.025;
         const spine = h.getNormalizedBoneNode("spine");
-        if (spine) spine.rotation.x = Math.sin(t * 1.6) * 0.015;
+        if (spine) {
+          spine.rotation.x = breath * 0.012;
+          spine.rotation.z = -sway * 0.02;
+        }
+        const chest = h.getNormalizedBoneNode("chest");
+        // бодрая — расправляет плечи, уставшая — сутулится
+        if (chest) chest.rotation.x = THREE.MathUtils.lerp(chest.rotation.x, m.energy < -0.3 ? 0.08 : -0.02, 0.03);
+
+        pointer.sx = THREE.MathUtils.lerp(pointer.sx, pointer.x, 0.06);
+        pointer.sy = THREE.MathUtils.lerp(pointer.sy, pointer.y, 0.06);
+        lookTarget.position.set(pointer.sx * 0.9, pointer.sy * 0.5, 0);
         const head = h.getNormalizedBoneNode("neck");
         if (head) {
-          head.rotation.y = Math.sin(t * 0.5) * 0.06;
+          const nod = sp ? Math.sin(t * 7) * 0.03 : 0;
+          head.rotation.y = Math.sin(t * 0.5) * 0.04 + pointer.sx * 0.18;
           // грустная — опускает голову, бодрая — держит прямо
-          head.rotation.x = THREE.MathUtils.lerp(head.rotation.x, m.valence < -0.2 ? 0.12 : -0.02, 0.05);
-          head.rotation.z = Math.sin(t * 0.37) * 0.03;
+          head.rotation.x = THREE.MathUtils.lerp(head.rotation.x, (m.valence < -0.2 ? 0.12 : -0.02) - pointer.sy * 0.08, 0.05) + nod;
+          head.rotation.z = Math.sin(t * 0.37) * 0.03 + (m.valence > 0.3 ? 0.05 : 0);
         }
 
         // выражение лица из настроения (плавно)
@@ -147,6 +205,7 @@ export default function Avatar3D({ mood, speaking, flash, loadingText, errorText
           em.setValue("aa", current.aa);
         }
         vrm.update(dt);
+        if (++frames === 20) takePortrait();
       }
       renderer.render(scene, camera);
     };
@@ -156,6 +215,7 @@ export default function Avatar3D({ mood, speaking, flash, loadingText, errorText
       disposed = true;
       cancelAnimationFrame(raf);
       ro.disconnect();
+      window.removeEventListener("pointermove", onPointer);
       if (vrm) VRMUtils.deepDispose(vrm.scene);
       renderer.dispose();
       mount.removeChild(renderer.domElement);

@@ -51,6 +51,8 @@ export const UI = {
     tagline: "живой собеседник",
     quick: ["Привет! 👋", "Как твой диплом?", "Что нового в Астане?", "Расскажи про друзей"],
     you: "Вы",
+    online: "в сети",
+    msgs: "сообщ.",
     langBtn: "EN",
     signal: {
       like: "👍 ответ",
@@ -112,6 +114,8 @@ export const UI = {
     tagline: "a living companion",
     quick: ["Hi! 👋", "How is your thesis?", "What's new in Astana?", "Tell me about your friends"],
     you: "You",
+    online: "online",
+    msgs: "msgs",
     langBtn: "RU",
     signal: {
       like: "👍 reply",

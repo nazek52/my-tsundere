@@ -12,21 +12,34 @@ interface Props {
   t: T;
   busy: boolean;
   saveError: boolean;
+  portrait: string | null;
+  label: string;
   onSend: (text: string, retryOf?: string) => void;
   onFeedback: (m: ChatMessage, kind: SignalKind) => void;
 }
 
 const time = (ts: number) => new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
-function AyaDot() {
+function AyaDot({ portrait, size = "h-8 w-8" }: { portrait: string | null; size?: string }) {
   return (
-    <div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-plum to-candy font-display text-[11px] text-white shadow-md ring-2 ring-white">
-      A
+    <div className={`mt-1 flex ${size} shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-[#c9bcff] to-[#ffb3d4] font-display text-[11px] text-white shadow-md ring-2 ring-white`}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {portrait ? <img src={portrait} alt="" className="h-full w-full object-cover" /> : "A"}
     </div>
   );
 }
 
-export default function Chat({ state, t, busy, saveError, onSend, onFeedback }: Props) {
+const dayKey = (ts: number) => new Date(ts).toDateString();
+function dayLabel(ts: number, lang: "ru" | "en") {
+  const d = new Date(ts);
+  const today = new Date();
+  const yest = new Date(Date.now() - 86_400_000);
+  if (d.toDateString() === today.toDateString()) return lang === "ru" ? "Сегодня" : "Today";
+  if (d.toDateString() === yest.toDateString()) return lang === "ru" ? "Вчера" : "Yesterday";
+  return d.toLocaleDateString(lang === "ru" ? "ru-RU" : "en-GB", { day: "numeric", month: "long" });
+}
+
+export default function Chat({ state, t, busy, saveError, onSend, onFeedback, portrait, label }: Props) {
   const [text, setText] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
   const usedSignals = new Set(state.signals.map((s) => `${s.messageId}:${s.kind}`));
@@ -46,13 +59,37 @@ export default function Chat({ state, t, busy, saveError, onSend, onFeedback }: 
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      <div className="hidden items-center gap-3 border-b border-white/70 bg-white/40 px-4 py-2.5 sm:px-6 md:flex">
+        <div className="relative">
+          <AyaDot portrait={portrait} size="h-10 w-10" />
+          <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full bg-emerald-400 ring-2 ring-white" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="font-display text-sm">{state.lang === "ru" ? "Ая" : "Aya"}</div>
+          <div className="truncate text-xs font-semibold text-ink/45">
+            {busy ? <span className="text-plum">{t.typing}</span> : <>{t.online} · <span className="text-candy">{label}</span></>}
+          </div>
+        </div>
+        <div className="hidden text-right text-[11px] font-semibold text-ink/35 sm:block">
+          {state.messages.filter((m) => m.role === "user").length} {t.msgs}
+        </div>
+      </div>
       <div className="scroll-soft min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-5 sm:px-6" role="log" aria-live="polite">
-        {state.messages.map((m) => (
-          <Message key={m.id} m={m} t={t} lang={state.lang} used={usedSignals} onFeedback={onFeedback} onRetry={() => m.retryOf && retryText(state, m.retryOf, onSend)} busy={busy} />
+        {state.messages.map((m, i) => (
+          <div key={m.id}>
+            {(i === 0 || dayKey(state.messages[i - 1].ts) !== dayKey(m.ts)) && (
+              <div className="my-2 flex items-center gap-3 text-[11px] font-extrabold uppercase tracking-widest text-ink/30">
+                <span className="h-px flex-1 bg-plum/10" />
+                {dayLabel(m.ts, state.lang)}
+                <span className="h-px flex-1 bg-plum/10" />
+              </div>
+            )}
+            <Message m={m} t={t} lang={state.lang} used={usedSignals} onFeedback={onFeedback} onRetry={() => m.retryOf && retryText(state, m.retryOf, onSend)} busy={busy} portrait={portrait} />
+          </div>
         ))}
         {busy && (
           <div className="rise flex items-end gap-2">
-            <AyaDot />
+            <AyaDot portrait={portrait} />
             <div className="flex items-center gap-2 rounded-3xl rounded-bl-md bg-white px-4 py-3 shadow-sm">
               <span className="inline-flex gap-1">
                 <span className="h-2 w-2 animate-bounce rounded-full bg-candy [animation-delay:-0.3s]" />
@@ -101,7 +138,7 @@ function retryText(state: AppState, id: string, onSend: Props["onSend"]) {
   if (msg) onSend(msg.text, id);
 }
 
-function Message({ m, t, lang, used, onFeedback, onRetry, busy }: { m: ChatMessage; t: T; lang: "ru" | "en"; used: Set<string>; onFeedback: Props["onFeedback"]; onRetry: () => void; busy: boolean }) {
+function Message({ m, t, lang, used, onFeedback, onRetry, busy, portrait }: { m: ChatMessage; t: T; lang: "ru" | "en"; used: Set<string>; onFeedback: Props["onFeedback"]; onRetry: () => void; busy: boolean; portrait: string | null }) {
   if (m.role === "user") {
     return (
       <div className="rise flex justify-end">
@@ -133,11 +170,11 @@ function Message({ m, t, lang, used, onFeedback, onRetry, busy }: { m: ChatMessa
       </div>
     );
   }
-  const pill = "rounded-full px-2 py-0.5 text-[11px] font-bold text-ink/45 transition hover:bg-white hover:text-ink hover:shadow-sm disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:shadow-none";
+  const pill = "flex items-center rounded-full px-2 py-1 text-[11px] font-bold text-ink/50 transition hover:bg-plum/10 hover:text-ink disabled:opacity-35 disabled:hover:bg-transparent";
   const done = (k: SignalKind) => used.has(`${m.id}:${k}`);
   return (
     <div className="rise group flex items-start gap-2">
-      <AyaDot />
+      <AyaDot portrait={portrait} />
       <div className="max-w-[85%]">
         {(m.kind === "initiative" || m.kind === "news") && <div className="mb-1 text-[11px] font-bold text-candy">✨ {t.initiative}</div>}
         <div className="rounded-3xl rounded-tl-md bg-white px-4 py-2.5 text-[15px] shadow-sm ring-1 ring-plum/5">
@@ -162,22 +199,13 @@ function Message({ m, t, lang, used, onFeedback, onRetry, busy }: { m: ChatMessa
           </div>
         </div>
         {m.topic && (
-          <div className="mt-1 flex flex-wrap gap-0.5 opacity-100 transition md:opacity-50 md:group-hover:opacity-100 md:has-[:focus-visible]:opacity-100">
-            <button className={`${pill} ${m.feedback === "up" ? "!bg-emerald-100 !text-emerald-700 !opacity-100" : ""}`} disabled={!!m.feedback} onClick={() => onFeedback(m, "like")} title={t.like} aria-label={t.like}>
-              👍
-            </button>
-            <button className={`${pill} ${m.feedback === "down" ? "!bg-red-100 !text-red-700 !opacity-100" : ""}`} disabled={!!m.feedback} onClick={() => onFeedback(m, "dislike")} title={t.dislike} aria-label={t.dislike}>
-              👎
-            </button>
-            <button className={pill} disabled={busy || done("change_topic")} onClick={() => onFeedback(m, "change_topic")}>
-              🔀 {t.changeTopic}
-            </button>
-            <button className={pill} disabled={done("shorter")} onClick={() => onFeedback(m, "shorter")}>
-              ✂️ {t.shorter}
-            </button>
-            <button className={pill} disabled={done("longer")} onClick={() => onFeedback(m, "longer")}>
-              📖 {t.longer}
-            </button>
+          <div className="mt-1.5 inline-flex items-center gap-0.5 rounded-full bg-white/80 p-0.5 shadow-sm ring-1 ring-plum/10 transition md:opacity-40 md:group-hover:opacity-100 md:has-[:focus-visible]:opacity-100">
+            <button className={`${pill} ${m.feedback === "up" ? "!bg-emerald-100 !opacity-100" : ""}`} disabled={!!m.feedback} onClick={() => onFeedback(m, "like")} title={t.like} aria-label={t.like}>👍</button>
+            <button className={`${pill} ${m.feedback === "down" ? "!bg-red-100 !opacity-100" : ""}`} disabled={!!m.feedback} onClick={() => onFeedback(m, "dislike")} title={t.dislike} aria-label={t.dislike}>👎</button>
+            <span className="mx-0.5 h-4 w-px bg-plum/15" />
+            <button className={pill} disabled={busy || done("change_topic")} onClick={() => onFeedback(m, "change_topic")} title={t.changeTopic}>🔀<span className="ml-1 hidden sm:inline">{t.changeTopic}</span></button>
+            <button className={pill} disabled={done("shorter")} onClick={() => onFeedback(m, "shorter")} title={t.shorter} aria-label={t.shorter}>✂️</button>
+            <button className={pill} disabled={done("longer")} onClick={() => onFeedback(m, "longer")} title={t.longer} aria-label={t.longer}>📖</button>
           </div>
         )}
       </div>
