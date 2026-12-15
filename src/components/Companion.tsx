@@ -80,11 +80,12 @@ export default function Companion() {
   const [panelTab, setPanelTab] = useState<PanelTab>("adapt");
   const [saveError] = useState(() => !storageWorks());
   const stateRef = useRef<AppState | null>(state);
+  const resettingRef = useRef(false);
 
   // каждое изменение состояния сразу сохраняется в localStorage
   useEffect(() => {
     stateRef.current = state;
-    if (state) saveState(state);
+    if (state && !resettingRef.current) saveState(state);
   }, [state]);
 
   const update = useCallback((fn: (s: AppState) => AppState) => {
@@ -93,7 +94,8 @@ export default function Companion() {
 
   // lastVisit обновляем при уходе со страницы, чтобы считать время отсутствия
   useEffect(() => {
-    const onHide = () => stateRef.current && saveState({ ...stateRef.current, lastVisit: Date.now() });
+    // при полном сбросе не сохраняем старое состояние обратно перед перезагрузкой
+    const onHide = () => stateRef.current && !resettingRef.current && saveState({ ...stateRef.current, lastVisit: Date.now() });
     window.addEventListener("pagehide", onHide);
     return () => window.removeEventListener("pagehide", onHide);
   }, []);
@@ -134,6 +136,9 @@ export default function Companion() {
     update((s) => {
       // настроение сдвигает и сама реплика (mood_delta), и вызванная ею эмоция
       const shift = kind === "chat" ? emotionMoodShift(res.emotion) : { valence: 0, energy: 0 };
+      // помирились после обиды или слёз — настроение заметно поднимается
+      const before = currentEmotion(s.emotion).name;
+      if (kind === "chat" && (before === "offended" || before === "crying") && res.emotion && res.emotion.name !== before) shift.valence += 0.35;
       const delta = { valence: clamp(res.moodDelta.valence + shift.valence, -0.45, 0.45), energy: clamp(res.moodDelta.energy + shift.energy, -0.45, 0.45) };
       const why = res.emotion && kind === "chat" && (shift.valence || shift.energy) ? `${reason} → ${EMOTION_LABELS[res.emotion.name][s.lang]}` : reason;
       let n = withMood(s, delta, why);
@@ -274,6 +279,7 @@ export default function Companion() {
 
   const resetAdaptation = useCallback(() => update((st) => ({ ...st, adaptation: structuredClone(DEFAULT_ADAPTATION), signals: [] })), [update]);
   const resetAll = useCallback(() => {
+    resettingRef.current = true;
     const lang = stateRef.current?.lang ?? "ru";
     localStorage.clear();
     window.location.reload();

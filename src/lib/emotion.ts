@@ -90,7 +90,7 @@ export interface Personality {
   custom: string;
 }
 
-export const DEFAULT_PERSONALITY: Personality = { warmth: 0.7, humor: 0.5, sass: 0.4, flirt: 0.3, touchiness: 0.5, custom: "" };
+export const DEFAULT_PERSONALITY: Personality = { warmth: 0.7, humor: 0.5, sass: 0.4, flirt: 0.5, touchiness: 0.5, custom: "" };
 
 export const PERSONALITY_TRAITS = ["warmth", "humor", "sass", "flirt", "touchiness"] as const;
 export type Trait = (typeof PERSONALITY_TRAITS)[number];
@@ -105,12 +105,18 @@ export const TRAIT_LABELS: Record<Trait, Record<Lang, [string, string, string]>>
 
 /* ---------- Определение эмоции по реплике (офлайн-правила) ---------- */
 
+export function isApology(text: string): boolean {
+  const t = ` ${text.toLowerCase()} `;
+  return APOLOGY.some((w) => t.includes(w));
+}
+
 const has = (t: string, words: string[]) => words.some((w) => t.includes(w));
 
 const APOLOGY = ["прости", "извини", "сорри", "простите", "извините", "мне жаль", "виноват", "sorry", "apologi", "my bad", "forgive"];
 const COMPLIMENT = ["красивая", "красотка", "милая", "симпатичная", "умница", "ты классная", "ты лучшая", "нравишься", "обожаю тебя", "cute", "beautiful", "pretty", "gorgeous", "you're the best", "i like you", "adorable"];
 const FLIRTY = ["свидание", "поцелу", "люблю тебя", "влюб", "обнять", "обнимаш", "встретимся", "date", "kiss", "love you", "crush", "hug"];
 const DISGUST = ["фу", "фу,", "гадость", "мерзк", "отврат", "тошнит", "тараканы", "черви", "плесень", "сопли", "gross", "disgusting", "yuck", "ew ", "eww", "cockroach", "vomit"];
+const INJUSTICE = ["несправедлив", "обманул", "кинул", "украл", "уволил", "не выплатил", "издевает", "унизил", "cheated", "stole", "fired me", "unfair", "ripped off"];
 const ANGER = ["бесишь", "надоела", "достала", "ты бесполезн", "ты глупая", "annoying", "useless", "you're dumb"];
 const SAD = ["умер", "умерла", "погиб", "груст", "одинок", "плачу", "расстал", "уволили", "died", "lonely", "crying", "broke up", "got fired"];
 const SURPRISE = ["представляешь", "не поверишь", "прикинь", "вау", "ничего себе", "guess what", "wow", "no way", "can you believe"];
@@ -143,6 +149,8 @@ export function detectEmotion(text: string, p: Personality, prev: EmotionState |
     // обидчивая обижается, необидчивая злится
     return p.touchiness >= 0.35 ? mk("offended", 0.6 + p.touchiness * 0.4) : mk("anger", 0.7 + p.sass * 0.3);
   }
+  // несправедливость по отношению к собеседнику злит Аю «за него»
+  if (has(t, INJUSTICE)) return mk("anger", 0.7 + p.sass * 0.3);
   if (has(t, DISGUST)) return mk("disgust", 0.85);
   if (has(t, FLIRTY)) return p.flirt >= 0.45 ? mk("flirt", 0.6 + p.flirt * 0.4) : mk("embarrassed", 0.9);
   if (has(t, COMPLIMENT)) return p.flirt >= 0.6 ? mk("flirt", 0.8) : mk("embarrassed", 0.75 + (1 - p.sass) * 0.25);

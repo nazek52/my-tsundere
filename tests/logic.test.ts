@@ -97,6 +97,11 @@ describe("эмоции и обида", () => {
     expect(detectEmotion("ты такая милая", P, undefined, 1000).name).toBe("embarrassed");
     expect(detectEmotion("ты такая милая", { ...P, flirt: 0.8 }, undefined, 1000).name).toBe("flirt");
   });
+  it("несправедливость злит, флирт при флирте ≥ 0.45 вызывает флирт", () => {
+    expect(detectEmotion("начальник меня обманул и не выплатил зарплату", P, undefined, 1000).name).toBe("anger");
+    expect(detectEmotion("пойдём на свидание?", P, undefined, 1000).name).toBe("flirt");
+    expect(detectEmotion("пойдём на свидание?", { ...P, flirt: 0.2 }, undefined, 1000).name).toBe("embarrassed");
+  });
   it("вспышка эмоции затухает, обида — нет", () => {
     expect(currentEmotion({ name: "anger", intensity: 1, since: 0 }, 200_000)).toMatchObject({ name: "joy", intensity: 0.3 });
     expect(currentEmotion(undefined).name).toBe("joy");
