@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { BookHeart, Brain, FastForward, HeartPulse, History, Newspaper, RotateCcw, Search, SlidersHorizontal, Target, TrendingUp, Users } from "lucide-react";
 import { CHARACTER, TOPICS, TOPIC_LABELS } from "@/data/character";
 import { DEFAULT_ADAPTATION, idleDelaySec, RULES } from "@/lib/adaptation";
 import { lifeText } from "@/lib/life";
@@ -41,10 +42,10 @@ export default function SidePanel({ state, t, news, onResetAdaptation, onResetAl
 
   return (
     <div className="p-4 text-sm">
-      <div className="sticky top-0 z-10 mb-4 flex rounded-full bg-plum/10 p-1 text-xs font-extrabold backdrop-blur">
+      <div className="sticky top-0 z-10 mb-4 flex rounded-full bg-[#efeafd] p-1 text-xs font-extrabold shadow-sm">
         {(["state", "adapt", "life"] as const).map((k) => (
-          <button key={k} onClick={() => setTab(k)} className={`flex-1 rounded-full py-2 transition ${tab === k ? "bg-white text-plum shadow-sm" : "text-ink/45 hover:text-ink"}`}>
-            {k === "state" ? `💗 ${t.tabState}` : k === "adapt" ? `🎛 ${t.tabAdapt}` : `📔 ${t.tabLife}`}
+          <button key={k} onClick={() => setTab(k)} role="tab" aria-selected={tab === k} className={`min-h-10 flex-1 rounded-full transition ${tab === k ? "bg-white text-plum shadow-sm" : "text-muted hover:text-ink"}`}>
+            <span className="flex items-center justify-center gap-1">{k === "state" ? <HeartPulse className="h-4 w-4" aria-hidden /> : k === "adapt" ? <SlidersHorizontal className="h-4 w-4" aria-hidden /> : <BookHeart className="h-4 w-4" aria-hidden />}{k === "state" ? t.tabState : k === "adapt" ? t.tabAdapt : t.tabLife}</span>
           </button>
         ))}
       </div>
@@ -53,7 +54,7 @@ export default function SidePanel({ state, t, news, onResetAdaptation, onResetAl
         <div className="space-y-3">
           <section className="rounded-2xl bg-white/80 p-3 shadow-sm ring-1 ring-plum/5">
             <h3 className="mb-2 font-display text-[13px]">
-              😊 {t.mood}: <span className="text-rose-600">{moodLabel(state.mood, lang)}</span>
+              <HeartPulse className="mr-1 inline h-4 w-4 align-[-2px] text-plum" aria-hidden />{t.mood}: <span className="text-rose-600">{moodLabel(state.mood, lang)}</span>
             </h3>
             <div className="space-y-2">
               <div>
@@ -67,7 +68,7 @@ export default function SidePanel({ state, t, news, onResetAdaptation, onResetAl
             </div>
           </section>
           <section className="rounded-2xl bg-white/80 p-3 shadow-sm ring-1 ring-plum/5">
-            <h3 className="mb-2 font-display text-[13px]">🔍 {t.moodWhy}</h3>
+            <h3 className="mb-2 font-display text-[13px]"><Search className="mr-1 inline h-4 w-4 align-[-2px] text-plum" aria-hidden />{t.moodWhy}</h3>
             <ul className="space-y-1.5 text-xs">
               {state.moodLog.slice(-6).reverse().map((c, i) => (
                 <li key={i} className="rounded-xl bg-plum/5 p-2">
@@ -77,7 +78,7 @@ export default function SidePanel({ state, t, news, onResetAdaptation, onResetAl
             </ul>
           </section>
           <section className="rounded-2xl bg-white/80 p-3 shadow-sm ring-1 ring-plum/5">
-            <h3 className="mb-2 font-display text-[13px]">🧠 {t.facts}</h3>
+            <h3 className="mb-2 font-display text-[13px]"><Brain className="mr-1 inline h-4 w-4 align-[-2px] text-plum" aria-hidden />{t.facts}</h3>
             {state.facts.length ? (
               <ul className="list-disc space-y-1 pl-4 text-xs">{state.facts.map((f) => <li key={f.id}>{f.text}</li>)}</ul>
             ) : (
@@ -85,7 +86,7 @@ export default function SidePanel({ state, t, news, onResetAdaptation, onResetAl
             )}
           </section>
           <section className="rounded-2xl bg-white/80 p-3 shadow-sm ring-1 ring-plum/5">
-            <h3 className="mb-2 font-display text-[13px]">📰 {t.newsList}{news.sample && <span className="ml-1 text-[11px] font-normal text-amber-600">({t.sampleNews})</span>}</h3>
+            <h3 className="mb-2 font-display text-[13px]"><Newspaper className="mr-1 inline h-4 w-4 align-[-2px] text-plum" aria-hidden />{t.newsList}{news.sample && <span className="ml-1 text-[11px] font-normal text-amber-600">({t.sampleNews})</span>}</h3>
             {news.loading ? <p className="text-xs text-slate-500">{t.newsLoading}</p> : (
               <ul className="space-y-1 text-xs">
                 {news.items.slice(0, 5).map((n) => (
@@ -100,7 +101,7 @@ export default function SidePanel({ state, t, news, onResetAdaptation, onResetAl
       {tab === "adapt" && (
         <div className="space-y-3">
           <section className="rounded-2xl bg-white/80 p-3 shadow-sm ring-1 ring-plum/5">
-            <h3 className="mb-2 font-display text-[13px]">🎯 {t.topics}</h3>
+            <h3 className="mb-2 font-display text-[13px]"><Target className="mr-1 inline h-4 w-4 align-[-2px] text-plum" aria-hidden />{t.topics}</h3>
             <div className="space-y-2">
               {TOPICS.map((tp) => (
                 <div key={tp}>
@@ -123,7 +124,7 @@ export default function SidePanel({ state, t, news, onResetAdaptation, onResetAl
             <p className="text-[11px] text-slate-400">| — {t.initial}</p>
           </section>
           <section className="rounded-2xl bg-white/80 p-3 shadow-sm ring-1 ring-plum/5">
-            <h3 className="mb-2 font-display text-[13px]">📈 {t.signals}</h3>
+            <h3 className="mb-2 font-display text-[13px]"><TrendingUp className="mr-1 inline h-4 w-4 align-[-2px] text-plum" aria-hidden />{t.signals}</h3>
             {state.signals.length ? (
               <ul className="space-y-1 text-xs">
                 {state.signals.slice(-10).reverse().map((s) => (
@@ -144,7 +145,7 @@ export default function SidePanel({ state, t, news, onResetAdaptation, onResetAl
             </details>
           </section>
           <section className="space-y-2 pt-1">
-            <button onClick={onResetAdaptation} className="w-full rounded-full bg-gradient-to-r from-plum to-candy py-2.5 text-xs font-extrabold text-white shadow-md shadow-candy/25 transition hover:-translate-y-0.5">↺ {t.resetAdapt}</button>
+            <button onClick={onResetAdaptation} className="w-full rounded-full bg-gradient-to-r from-plum to-candy min-h-11 text-xs font-extrabold text-white shadow-md shadow-candy/25 transition hover:-translate-y-0.5"><span className="flex items-center justify-center gap-1"><RotateCcw className="h-4 w-4" aria-hidden />{t.resetAdapt}</span></button>
             {confirm ? (
               <div className="rounded-2xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
                 {t.confirmReset}
@@ -154,7 +155,7 @@ export default function SidePanel({ state, t, news, onResetAdaptation, onResetAl
                 </div>
               </div>
             ) : (
-              <button onClick={() => setConfirm(true)} className="w-full rounded-full py-1.5 text-xs font-bold text-red-500 hover:bg-red-50">{t.resetAll}</button>
+              <button onClick={() => setConfirm(true)} className="min-h-11 w-full rounded-full text-xs font-bold text-red-600 hover:bg-red-50">{t.resetAll}</button>
             )}
             <p className="text-[11px] text-slate-400">{t.storage}</p>
           </section>
@@ -167,11 +168,11 @@ export default function SidePanel({ state, t, news, onResetAdaptation, onResetAl
             <p className="text-xs leading-relaxed text-slate-600">{CHARACTER.bio[lang]}</p>
           </section>
           <section className="rounded-2xl bg-white/80 p-3 shadow-sm ring-1 ring-plum/5">
-            <h3 className="mb-2 font-display text-[13px]">👯 {t.friends}</h3>
+            <h3 className="mb-2 font-display text-[13px]"><Users className="mr-1 inline h-4 w-4 align-[-2px] text-plum" aria-hidden />{t.friends}</h3>
             <ul className="space-y-1 text-xs">{CHARACTER.friends.map((f) => <li key={f.id}><b>{f.name[lang]}</b> · {f.role[lang]}</li>)}</ul>
           </section>
           <section className="rounded-2xl bg-white/80 p-3 shadow-sm ring-1 ring-plum/5">
-            <h3 className="mb-2 font-display text-[13px]">🧵 {t.stories}</h3>
+            <h3 className="mb-2 font-display text-[13px]"><History className="mr-1 inline h-4 w-4 align-[-2px] text-plum" aria-hidden />{t.stories}</h3>
             <ul className="space-y-2 text-xs">
               {CHARACTER.storylines.map((s) => {
                 const done = state.story[s.id] ?? 0;
@@ -187,10 +188,10 @@ export default function SidePanel({ state, t, news, onResetAdaptation, onResetAl
           <section className="rounded-2xl bg-white/80 p-3 shadow-sm ring-1 ring-plum/5">
             <ul className="space-y-1.5 text-xs">
               {state.lifeLog.length ? state.lifeLog.slice(-6).reverse().map((e) => (
-                <li key={e.id} className="rounded-xl bg-[#f4f0ff] p-2 italic text-ink/75"><span className="text-violet-400">{time(e.ts)}</span> · {lifeText(e, lang)}</li>
+                <li key={e.id} className="rounded-xl bg-[#f4f0ff] p-2 italic text-ink/75"><span className="font-semibold not-italic text-plum">{time(e.ts)}</span> · {lifeText(e, lang)}</li>
               )) : <li className="text-slate-500">{t.lifeEmpty}</li>}
             </ul>
-            <button onClick={onSkipTime} className="mt-3 w-full rounded-full border-2 border-dashed border-plum/30 bg-white py-2 text-xs font-extrabold text-plum transition hover:border-plum/60 hover:bg-plum/5">⏩ {t.nextEvent}</button>
+            <button onClick={onSkipTime} className="mt-3 min-h-11 w-full rounded-full border-2 border-dashed border-plum/30 bg-white text-xs font-extrabold text-plum transition hover:border-plum/60 hover:bg-plum/5"><span className="flex items-center justify-center gap-1"><FastForward className="h-4 w-4" aria-hidden />{t.nextEvent}</span></button>
           </section>
         </div>
       )}

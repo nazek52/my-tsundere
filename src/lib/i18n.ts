@@ -55,8 +55,8 @@ export const UI = {
     msgs: "сообщ.",
     langBtn: "EN",
     signal: {
-      like: "👍 ответ",
-      dislike: "👎 ответ",
+      like: "лайк ответа",
+      dislike: "дизлайк ответа",
       change_topic: "сменить тему",
       shorter: "просьба короче",
       longer: "просьба подробнее",
@@ -118,8 +118,8 @@ export const UI = {
     msgs: "msgs",
     langBtn: "RU",
     signal: {
-      like: "👍 reply",
-      dislike: "👎 reply",
+      like: "liked reply",
+      dislike: "disliked reply",
       change_topic: "change topic",
       shorter: "asked for shorter",
       longer: "asked for more detail",

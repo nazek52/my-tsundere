@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
+import { MessageCircle, Moon, Sun } from "lucide-react";
 import type { ExpressionName } from "@/lib/mood";
 import { moodLabel } from "@/lib/mood";
 import type { Mood } from "@/lib/types";
@@ -133,12 +134,12 @@ export default function Stage({ name, mood, speaking, flash, lang, t, onPortrait
       )}
 
       <div className="glass absolute left-3 top-3 flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold text-ink/80 shadow-sm">
-        <span>{sky.stars ? "🌙" : "☀️"}</span>
+        {sky.stars ? <Moon className="h-3.5 w-3.5 text-plum" aria-hidden /> : <Sun className="h-3.5 w-3.5 text-amber-500" aria-hidden />}
         <span>{t.city}</span>
-        <span className="tabular-nums text-ink/50">{time}</span>
+        <span className="tabular-nums text-muted">{time}</span>
       </div>
 
-      <div className="glass absolute right-3 top-3 flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold text-candy shadow-sm sm:hidden">
+      <div className="glass absolute right-3 top-3 flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold text-candy-ink shadow-sm sm:hidden">
         <span>{moodEmoji(mood)}</span>
         <span>{moodLabel(mood, lang)}</span>
       </div>
@@ -148,10 +149,10 @@ export default function Stage({ name, mood, speaking, flash, lang, t, onPortrait
           <div className="text-3xl leading-none" aria-hidden>{moodEmoji(mood)}</div>
           <div className="min-w-0 flex-1">
             <div className="font-display text-lg leading-tight text-ink">{name}</div>
-            <div className="truncate text-xs font-semibold text-candy">{moodLabel(mood, lang)}{speaking ? " · 💬" : ""}</div>
+            <div className="truncate text-xs font-bold text-candy-ink">{moodLabel(mood, lang)}{speaking && <MessageCircle className="ml-1 inline h-3 w-3" aria-hidden />}</div>
           </div>
         </div>
-        <div className="mt-2 grid grid-cols-2 gap-3 text-[10px] font-bold uppercase tracking-wider text-ink/50">
+        <div className="mt-2 grid grid-cols-2 gap-3 text-[11px] font-bold uppercase tracking-wider text-muted">
           <div>
             <div className="mb-1 flex justify-between"><span>{t.valence}</span><span>{mood.valence.toFixed(2)}</span></div>
             <div className="h-1.5 rounded-full bg-white/70"><div className="h-1.5 rounded-full bg-gradient-to-r from-plum to-candy transition-all duration-700" style={{ width: pct(mood.valence) }} /></div>

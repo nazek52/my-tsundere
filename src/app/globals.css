@@ -11,6 +11,9 @@
   --color-candy: #ff6fae;
   --color-mint: #3fcfae;
   --color-cream: #fff8f1;
+  /* приглушённый текст: контраст ≥ 4.5:1 на белом и на #fbf7ff */
+  --color-muted: #5f5a7a;
+  --color-candy-ink: #c2337a;
 }
 
 body {
@@ -82,3 +85,8 @@ body {
 
 /* тонкий скроллбар */
 .scroll-soft { scrollbar-width: thin; scrollbar-color: rgba(109, 91, 208, 0.3) transparent; }
+
+/* всё кликабельное — с курсором-рукой; видимый фокус для клавиатуры */
+button:not(:disabled), a, summary { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--color-plum); outline-offset: 2px; border-radius: 9999px; }
+input:focus-visible { outline: none; }

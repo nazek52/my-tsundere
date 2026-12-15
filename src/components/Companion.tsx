@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Globe, SlidersHorizontal, X } from "lucide-react";
 import { CHARACTER, type Lang, type Topic } from "@/data/character";
 import { applySignal, DEFAULT_ADAPTATION, detectTopic, idleDelaySec, pickTopic } from "@/lib/adaptation";
 import { demoReply } from "@/lib/demo";
@@ -275,17 +276,17 @@ export default function Companion() {
         </div>
         <div className="min-w-0 flex-1">
           <div className="font-display text-base leading-tight">
-            {CHARACTER.name[state.lang]} <span className="text-candy">✦</span> <span className="hidden font-sans text-sm font-bold text-ink/50 sm:inline">{t.tagline}</span>
+            {CHARACTER.name[state.lang]} <span className="text-candy">✦</span> <span className="hidden font-sans text-sm font-bold text-muted sm:inline">{t.tagline}</span>
           </div>
-          <div className="truncate text-xs text-ink/50">
-            {t.subtitle} · <span className="font-semibold text-candy">{label}</span>
+          <div className="truncate text-xs text-muted">
+            {t.subtitle} · <span className="font-semibold text-candy-ink">{label}</span>
           </div>
         </div>
-        <button onClick={toggleLang} className="rounded-full bg-white px-3 py-1.5 text-xs font-extrabold text-plum shadow-sm ring-1 ring-plum/15 transition hover:-translate-y-0.5 hover:shadow" aria-label="language">
-          🌐 {t.langBtn}
+        <button onClick={toggleLang} className="flex min-h-11 items-center gap-1 rounded-full bg-white px-3 text-xs font-extrabold text-plum md:min-h-9 shadow-sm ring-1 ring-plum/15 transition hover:-translate-y-0.5 hover:shadow" aria-label="language">
+          <Globe className="h-4 w-4" aria-hidden />{t.langBtn}
         </button>
-        <button onClick={() => setPanelOpen((v) => !v)} className="rounded-full bg-plum px-3 py-1.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-plum/90 lg:hidden">
-          {panelOpen ? "✕" : `⚙ ${t.tabAdapt}`}
+        <button onClick={() => setPanelOpen((v) => !v)} aria-expanded={panelOpen} className="flex min-h-11 items-center gap-1 rounded-full bg-plum px-3 text-xs font-extrabold text-white shadow-sm transition hover:bg-plum/90 lg:hidden">
+          {panelOpen ? <X className="h-4 w-4" aria-label="close" /> : <><SlidersHorizontal className="h-4 w-4" aria-hidden />{t.tabAdapt}</>}
         </button>
       </header>
 
