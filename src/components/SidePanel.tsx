@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { BookHeart, Brain, FastForward, HeartPulse, History, Newspaper, RotateCcw, Search, SlidersHorizontal, Target, TrendingUp, Users } from "lucide-react";
+import { BookHeart, Brain, Drama, Smile, UserCog, FastForward, HeartPulse, History, Newspaper, RotateCcw, Search, SlidersHorizontal, Target, TrendingUp, Users } from "lucide-react";
 import { CHARACTER, TOPICS, TOPIC_LABELS } from "@/data/character";
 import { DEFAULT_ADAPTATION, idleDelaySec, RULES } from "@/lib/adaptation";
 import { lifeText } from "@/lib/life";
 import { moodLabel } from "@/lib/mood";
+import { currentEmotion, DEFAULT_PERSONALITY, EMOTIONS, EMOTION_EMOJI, EMOTION_LABELS, PERSONALITY_TRAITS, TRAIT_LABELS, type Emotion, type Personality } from "@/lib/emotion";
 import type { UI } from "@/lib/i18n";
 import type { AppState, NewsItem } from "@/lib/types";
 
@@ -18,9 +19,13 @@ interface Props {
   onResetAdaptation: () => void;
   onResetAll: () => void;
   onSkipTime: () => void;
-  tab: "state" | "adapt" | "life";
-  setTab: (t: "state" | "adapt" | "life") => void;
+  tab: Tab;
+  setTab: (t: Tab) => void;
+  onPersonality: (p: Personality) => void;
+  onPreviewEmotion: (e: Emotion) => void;
 }
+type Tab = "state" | "adapt" | "persona" | "life";
+const TAB_ICON = { state: HeartPulse, adapt: SlidersHorizontal, persona: UserCog, life: BookHeart } as const;
 
 function Bar({ value, min = 0, max = 1, initial, color }: { value: number; min?: number; max?: number; initial?: number; color: string }) {
   const pct = ((value - min) / (max - min)) * 100;
@@ -35,7 +40,9 @@ function Bar({ value, min = 0, max = 1, initial, color }: { value: number; min?:
 
 const time = (ts: number) => new Date(ts).toLocaleString([], { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
-export default function SidePanel({ state, t, news, tab, setTab, onResetAdaptation, onResetAll, onSkipTime }: Props) {
+export default function SidePanel({ state, t, news, tab, setTab, onResetAdaptation, onResetAll, onSkipTime, onPersonality, onPreviewEmotion }: Props) {
+  const p = state.personality ?? DEFAULT_PERSONALITY;
+  const emo = currentEmotion(state.emotion);
   const [confirm, setConfirm] = useState(false);
   const lang = state.lang;
   const a = state.adaptation;
@@ -44,19 +51,39 @@ export default function SidePanel({ state, t, news, tab, setTab, onResetAdaptati
   return (
     <div className="p-5 text-sm">
       <div className="sticky top-0 z-10 mb-5 flex rounded-full border border-cream/10 bg-surface p-1 text-xs font-bold lg:hidden">
-        {(["state", "adapt", "life"] as const).map((k) => (
-          <button key={k} onClick={() => setTab(k)} role="tab" aria-selected={tab === k} className={`min-h-10 flex-1 rounded-full transition ${tab === k ? "bg-cream text-on-accent" : "text-muted hover:text-cream"}`}>
-            <span className="flex items-center justify-center gap-1">{k === "state" ? <HeartPulse className="h-4 w-4" aria-hidden /> : k === "adapt" ? <SlidersHorizontal className="h-4 w-4" aria-hidden /> : <BookHeart className="h-4 w-4" aria-hidden />}{k === "state" ? t.tabState : k === "adapt" ? t.tabAdapt : t.tabLife}</span>
-          </button>
-        ))}
+        {(["state", "adapt", "persona", "life"] as const).map((k) => {
+          const Icon = TAB_ICON[k];
+          const label = k === "state" ? t.tabState : k === "adapt" ? t.tabAdapt : k === "persona" ? t.tabPersona : t.tabLife;
+          return (
+            <button key={k} onClick={() => setTab(k)} role="tab" aria-selected={tab === k} aria-label={label} className={`min-h-10 flex-1 rounded-full transition ${tab === k ? "bg-accent text-on-accent" : "text-muted hover:text-cream"}`}>
+              <span className="flex items-center justify-center gap-1"><Icon className="h-4 w-4" aria-hidden /><span className="hidden min-[400px]:inline">{label}</span></span>
+            </button>
+          );
+        })}
       </div>
 
       <h2 className="mb-5 hidden font-display text-3xl lg:block">
-        {tab === "state" ? t.tabState : tab === "adapt" ? t.tabAdapt : t.tabLife} <span className="serif-accent">{lang === "ru" ? (tab === "state" ? "Аи" : tab === "adapt" ? "к вам" : "Аи") : tab === "adapt" ? "to you" : "of Aya"}</span>
+        {tab === "state" ? t.tabState : tab === "adapt" ? t.tabAdapt : tab === "persona" ? t.tabPersona : t.tabLife} <span className="serif-accent">{lang === "ru" ? (tab === "adapt" ? "к вам" : "Аи") : tab === "adapt" ? "to you" : "of Aya"}</span>
       </h2>
 
       {tab === "state" && (
         <div className="space-y-3">
+          <section className="border-b border-cream/10 pb-4">
+            <h3 className="mb-2 font-display text-lg italic">
+              <Smile className="mr-1.5 inline h-4 w-4 align-[-2px] text-accent-soft" aria-hidden />{t.emotionNow}: <span className="text-accent-soft">{EMOTION_EMOJI[emo.name]} {EMOTION_LABELS[emo.name][lang]}</span>
+              {emo.name !== "neutral" && <span className="ml-1 font-mono text-xs not-italic text-muted">{emo.intensity.toFixed(2)}</span>}
+            </h3>
+            <div className="mb-1 text-xs text-muted">{t.emotionPreview}</div>
+            <div className="grid grid-cols-5 gap-1.5">
+              {EMOTIONS.filter((e) => e !== "neutral").map((e) => (
+                <button key={e} onClick={() => onPreviewEmotion(e)} title={EMOTION_LABELS[e][lang]} aria-label={EMOTION_LABELS[e][lang]} className="flex min-h-11 flex-col items-center justify-center rounded-2xl bg-surface-2 text-lg transition hover:bg-accent/15">
+                  <span aria-hidden>{EMOTION_EMOJI[e]}</span>
+                  <span className="text-[9px] font-bold leading-tight text-muted">{EMOTION_LABELS[e][lang]}</span>
+                </button>
+              ))}
+            </div>
+            <p className="mt-1.5 text-[11px] text-muted">{t.emotionPreviewHint}</p>
+          </section>
           <section className="border-b border-cream/10 pb-4">
             <h3 className="mb-3 font-display text-lg italic">
               <HeartPulse className="mr-1.5 inline h-4 w-4 align-[-2px] text-accent-soft" aria-hidden />{t.mood}: <span className="text-accent-soft">{moodLabel(state.mood, lang)}</span>
@@ -164,6 +191,43 @@ export default function SidePanel({ state, t, news, tab, setTab, onResetAdaptati
             )}
             <p className="text-[11px] text-muted">{t.storage}</p>
           </section>
+        </div>
+      )}
+
+      {tab === "persona" && (
+        <div className="space-y-3">
+          <p className="text-xs leading-relaxed text-muted">{t.personaHint}</p>
+          <section className="space-y-4 border-b border-cream/10 pb-4">
+            {PERSONALITY_TRAITS.map((tr) => {
+              const [title, lo, hi] = TRAIT_LABELS[tr][lang];
+              return (
+                <label key={tr} className="block">
+                  <div className="flex items-baseline justify-between text-xs font-bold"><span>{title}</span><span className="font-display text-xl leading-none">{p[tr].toFixed(2)}</span></div>
+                  <input
+                    type="range" min={0} max={1} step={0.05} value={p[tr]}
+                    onChange={(e) => onPersonality({ ...p, [tr]: Number(e.target.value) })}
+                    className="mt-1 w-full accent-[#7c3aed]"
+                  />
+                  <div className="flex justify-between text-[11px] text-muted"><span>{lo}</span><span>{hi}</span></div>
+                </label>
+              );
+            })}
+          </section>
+          <section className="border-b border-cream/10 pb-4">
+            <label className="block text-xs font-bold">
+              <Drama className="mr-1 inline h-4 w-4 align-[-3px] text-accent-soft" aria-hidden />{t.personaCustom}
+              <textarea
+                value={p.custom} maxLength={200} rows={3} placeholder={t.personaCustomPh}
+                onChange={(e) => onPersonality({ ...p, custom: e.target.value })}
+                className="mt-1.5 w-full resize-none rounded-2xl border border-cream/15 bg-bg p-3 text-sm font-normal text-cream outline-none placeholder:text-muted focus:border-accent"
+              />
+              <span className="block text-right text-[11px] font-normal text-muted">{p.custom.length}/200</span>
+            </label>
+          </section>
+          <button onClick={() => onPersonality({ ...DEFAULT_PERSONALITY })} className="min-h-11 w-full rounded-full border border-cream/25 text-sm font-bold text-cream transition hover:border-accent hover:text-accent">
+            <span className="flex items-center justify-center gap-1"><RotateCcw className="h-4 w-4" aria-hidden />{t.personaReset}</span>
+          </button>
+          <p className="text-[11px] text-muted">{t.storage}</p>
         </div>
       )}
 

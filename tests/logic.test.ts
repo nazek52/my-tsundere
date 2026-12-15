@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { applySignal, DEFAULT_ADAPTATION, detectTopic, idleDelaySec, pickTopic } from "@/lib/adaptation";
 import { advanceLife } from "@/lib/life";
 import { applyMood, decayMood, moodToExpression } from "@/lib/mood";
+import { currentEmotion, DEFAULT_PERSONALITY, detectEmotion } from "@/lib/emotion";
 import { extractFacts } from "@/lib/facts";
 import { demoReply } from "@/lib/demo";
 import { parseFeed } from "@/lib/rss";
@@ -67,10 +68,42 @@ describe("память и офлайн-ответы", () => {
     expect(extractFacts("Привет, меня зовут Алекс", "ru")).toContain("Собеседника зовут Алекс");
   });
   it("офлайн-ответ на языке пользователя и с эмпатией без утверждений о чувствах", () => {
-    const r = demoReply({ lang: "ru", mode: "reply", history: [{ role: "user", text: "мне грустно" }], mood: { valence: 0, energy: 0 }, facts: [], life: [], adaptation: DEFAULT_ADAPTATION }, 1);
+    const r = demoReply({ lang: "ru", mode: "reply", history: [{ role: "user", text: "мне грустно" }], mood: { valence: 0, energy: 0 }, facts: [], life: [], adaptation: DEFAULT_ADAPTATION, personality: DEFAULT_PERSONALITY }, 1);
     expect(r.offline).toBe(true);
     expect(r.reply).toMatch(/[а-я]/i);
     expect(r.moodDelta.valence).toBeLessThan(0);
+  });
+});
+
+describe("эмоции и обида", () => {
+  const P = DEFAULT_PERSONALITY;
+  it("грубость обижает обидчивую и злит необидчивую", () => {
+    expect(detectEmotion("ты тупая", P, undefined, 1000).name).toBe("offended");
+    expect(detectEmotion("ты тупая", { ...P, touchiness: 0.1 }, undefined, 1000).name).toBe("anger");
+  });
+  it("обида держится до извинения, потом прощает", () => {
+    const off = detectEmotion("ты тупая", P, undefined, 1000);
+    expect(detectEmotion("как дела?", P, off, 5000).name).toBe("offended");
+    expect(detectEmotion("прости меня", P, off, 6000).name).toBe("joy");
+  });
+  it("грубость к обиженной доводит до слёз, извинение успокаивает", () => {
+    const off = detectEmotion("ты тупая", P, undefined, 1000);
+    const cry = detectEmotion("заткнись", P, off, 2000);
+    expect(cry.name).toBe("crying");
+    expect(detectEmotion("ну и ладно", P, cry, 3000).name).toBe("crying");
+    expect(detectEmotion("извини, пожалуйста", P, cry, 4000).name).toBe("sadness");
+  });
+  it("комплимент смущает, а при высоком флирте вызывает флирт", () => {
+    expect(detectEmotion("ты такая милая", P, undefined, 1000).name).toBe("embarrassed");
+    expect(detectEmotion("ты такая милая", { ...P, flirt: 0.8 }, undefined, 1000).name).toBe("flirt");
+  });
+  it("вспышка эмоции затухает, обида — нет", () => {
+    expect(currentEmotion({ name: "joy", intensity: 1, since: 0 }, 200_000).name).toBe("neutral");
+    expect(currentEmotion({ name: "offended", intensity: 1, since: 0 }, 200_000).name).toBe("offended");
+  });
+  it("офлайн-ответ на грубость — обиженная реплика с эмоцией", () => {
+    const r = demoReply({ lang: "ru", mode: "reply", history: [{ role: "user", text: "ты дура" }], mood: { valence: 0, energy: 0 }, facts: [], life: [], adaptation: DEFAULT_ADAPTATION, personality: P }, 1);
+    expect(r.emotion?.name).toBe("offended");
   });
 });
 

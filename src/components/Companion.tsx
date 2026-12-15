@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Globe, SlidersHorizontal, Sparkles, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Globe, MessageSquarePlus, SlidersHorizontal, Sparkles, X } from "lucide-react";
 import { CHARACTER, type Lang, type Topic } from "@/data/character";
 import { applySignal, DEFAULT_ADAPTATION, detectTopic, idleDelaySec, pickTopic } from "@/lib/adaptation";
 import { demoReply } from "@/lib/demo";
 import { advanceLife, lifeSummary } from "@/lib/life";
-import { applyMood, decayMood, moodLabel, type ExpressionName } from "@/lib/mood";
+import { applyMood, decayMood, moodLabel } from "@/lib/mood";
+import { currentEmotion, DEFAULT_PERSONALITY, EMOTION_LABELS, type EmotionState, type Personality } from "@/lib/emotion";
 import { initialState, loadState, saveState } from "@/lib/store";
 import { UI } from "@/lib/i18n";
 import type { AppState, ChatMessage, ChatRequest, ChatResponse, Mood, NewsItem, SignalKind } from "@/lib/types";
@@ -16,7 +17,7 @@ import SidePanel from "./SidePanel";
 import Stage from "./Stage";
 
 
-type PanelTab = "state" | "adapt" | "life";
+type PanelTab = "state" | "adapt" | "persona" | "life";
 
 const MARQUEE = {
   ru: ["Астана", "Архитектура", "Зимний бег", "Матча", "Баурсаки бабушки", "Инди-музыка", "Левый берег", "Диплом", "Настолки"],
@@ -66,7 +67,13 @@ export default function Companion() {
   const [state, setState] = useState<AppState | null>(() => startSession());
   const [busy, setBusy] = useState(false);
   const [speaking, setSpeaking] = useState(false);
-  const [flash, setFlash] = useState<ExpressionName | null>(null);
+  const [preview, setPreview] = useState<EmotionState | null>(null);
+  // раз в 5 секунд перерисовываем подписи, чтобы было видно, как эмоция затухает
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setTick((x) => x + 1), 5000);
+    return () => clearInterval(id);
+  }, []);
   const [news, setNews] = useState<{ items: NewsItem[]; sample: boolean; loading: boolean }>({ items: [], sample: false, loading: true });
   const [panelOpen, setPanelOpen] = useState(false);
   const [portrait, setPortrait] = useState<string | null>(null);
@@ -99,13 +106,9 @@ export default function Companion() {
       .catch(() => setNews({ items: [], sample: false, loading: false }));
   }, []);
 
-  const speak = useCallback((text: string, mood: Mood) => {
+  const speak = useCallback((text: string) => {
     setSpeaking(true);
     setTimeout(() => setSpeaking(false), Math.min(6000, 600 + text.length * 45));
-    if (mood.valence > 0.08) setFlash("happy");
-    else if (mood.valence < -0.2) setFlash(mood.energy > 0.1 ? "angry" : "sad");
-    else setFlash(null);
-    setTimeout(() => setFlash(null), 2500);
   }, []);
 
   const buildRequest = useCallback((s: AppState, mode: ChatRequest["mode"], lang: Lang, extra?: Partial<ChatRequest>): ChatRequest => ({
@@ -116,6 +119,8 @@ export default function Companion() {
     facts: s.facts.filter((f) => f.about === "user").map((f) => f.text),
     life: lifeSummary(s.lifeLog, lang),
     adaptation: s.adaptation,
+    personality: s.personality ?? DEFAULT_PERSONALITY,
+    emotion: currentEmotion(s.emotion),
     ...extra,
   }), []);
 
@@ -133,12 +138,13 @@ export default function Companion() {
       n = {
         ...n,
         facts: [...n.facts, ...facts].slice(-40),
+        emotion: res.emotion ?? n.emotion,
         seenNews: newsItem ? [...n.seenNews, newsItem.id].slice(-100) : n.seenNews,
         messages: [...n.messages, { id: uid(), role: "aya", kind, text: res.reply, ts: Date.now(), topic: res.topic, offline: res.offline, news: newsItem }],
       };
       return n;
     });
-    speak(res.reply, res.moodDelta);
+    speak(res.reply);
   }, [speak, update]);
 
   // --- отправка сообщения
@@ -214,6 +220,9 @@ export default function Companion() {
     const since = Date.now() - lastMsg.ts;
     const id = setTimeout(() => {
       if (document.hidden) return;
+      // обиженная или плачущая Ая сама разговор не начинает
+      const ce = currentEmotion(stateRef.current?.emotion).name;
+      if (ce === "offended" || ce === "crying") return;
       const cur = stateRef.current!;
       const last = cur.messages[cur.messages.length - 1];
       if (last.role === "aya" && (last.kind === "initiative" || last.kind === "news")) {
@@ -266,10 +275,24 @@ export default function Companion() {
     window.location.reload();
     return lang;
   }, []);
+  // новый чат: сообщения очищаются, а память, настроение, характер и адаптация остаются
+  const newChat = useCallback(() => {
+    update((st) => {
+      const name = st.facts.find((f) => /зовут|name is/i.test(f.text))?.text.split(" ").pop();
+      const hi: ChatMessage = { id: uid(), role: "aya", kind: "chat", text: UI[st.lang].newChatHi(name), ts: Date.now(), topic: "user" };
+      return { ...st, messages: [hi], emotion: undefined, chatCount: (st.chatCount ?? 1) + 1 };
+    });
+  }, [update]);
+  const setPersonality = useCallback((p: Personality) => update((st) => ({ ...st, personality: p })), [update]);
+  const showEmotion = useCallback((e: EmotionState["name"]) => {
+    setPreview({ name: e, intensity: 1, since: Date.now() });
+    setTimeout(() => setPreview((p) => (p && Date.now() - p.since >= 3900 ? null : p)), 4000);
+  }, []);
   const toggleLang = useCallback(() => update((st) => ({ ...st, lang: st.lang === "ru" ? "en" : "ru" })), [update]);
 
   const t = UI[state?.lang ?? "ru"];
-  const label = useMemo(() => (state ? moodLabel(state.mood, state.lang) : ""), [state]);
+  const emoNow = currentEmotion(state?.emotion);
+  const label = state ? (emoNow.name !== "neutral" ? EMOTION_LABELS[emoNow.name][state.lang] : moodLabel(state.mood, state.lang)) : "";
 
   if (!state) {
     return <div className="flex h-dvh items-center justify-center text-muted">…</div>;
@@ -279,6 +302,7 @@ export default function Companion() {
   const tabs: { id: PanelTab; label: string }[] = [
     { id: "state", label: t.tabState },
     { id: "adapt", label: t.tabAdapt },
+    { id: "persona", label: t.tabPersona },
     { id: "life", label: t.tabLife },
   ];
 
@@ -310,6 +334,9 @@ export default function Companion() {
           <button onClick={toggleLang} className="flex min-h-11 items-center gap-1.5 rounded-full border border-cream/20 px-4 text-xs font-bold text-cream transition hover:border-cream/50 md:min-h-10" aria-label="language">
             <Globe className="h-4 w-4" aria-hidden />{t.langBtn}
           </button>
+          <button onClick={newChat} disabled={busy} className="flex min-h-11 items-center gap-1.5 rounded-full border border-cream/20 px-4 text-xs font-bold text-cream transition hover:border-accent hover:text-accent disabled:opacity-50 md:min-h-10" aria-label={t.newChat}>
+            <MessageSquarePlus className="h-4 w-4" aria-hidden /><span className="hidden sm:inline">{t.newChat}</span>
+          </button>
           <button onClick={() => initiate()} disabled={busy} className="hidden min-h-10 items-center gap-1.5 rounded-full bg-accent px-5 text-sm font-bold text-on-accent transition hover:bg-accent-soft disabled:opacity-50 sm:flex">
             <Sparkles className="h-4 w-4" aria-hidden />{t.newTopic}
           </button>
@@ -332,15 +359,24 @@ export default function Companion() {
 
       <div className="relative flex min-h-0 flex-1 flex-col gap-4 p-3 sm:p-4 md:flex-row">
         <section className="h-60 shrink-0 sm:h-72 md:h-auto md:w-[34%] md:max-w-md">
-          <Stage name={CHARACTER.name[state.lang]} mood={state.mood} speaking={speaking} flash={flash} lang={state.lang} t={t} onPortrait={setPortrait} />
+          <Stage name={CHARACTER.name[state.lang]} mood={state.mood} speaking={speaking} emotion={preview ?? state.emotion} lang={state.lang} t={t} onPortrait={setPortrait} />
         </section>
         <main className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[28px] border border-cream/10 bg-surface">
+          {(() => {
+            const ce = currentEmotion(state.emotion).name;
+            if (ce !== "offended" && ce !== "crying") return null;
+            return (
+              <div className="flex items-center gap-2 border-b border-accent-soft/30 bg-accent-soft/10 px-5 py-2 text-xs font-bold text-accent-soft" role="status">
+                <span aria-hidden>{ce === "offended" ? "😤" : "😭"}</span>{ce === "offended" ? t.offendedHint : t.cryingHint}
+              </div>
+            );
+          })()}
           <Chat state={state} t={t} busy={busy} portrait={portrait} label={label} onSend={send} onFeedback={feedback} saveError={saveError} />
         </main>
         <aside
           className={`${panelOpen ? "absolute inset-3 z-20 block" : "hidden"} scroll-soft overflow-y-auto rounded-[28px] border border-cream/10 bg-surface lg:static lg:block lg:w-80`}
         >
-          <SidePanel state={state} t={t} news={news} tab={panelTab} setTab={setPanelTab} onResetAdaptation={resetAdaptation} onResetAll={resetAll} onSkipTime={skipTime} />
+          <SidePanel state={state} t={t} news={news} tab={panelTab} setTab={setPanelTab} onResetAdaptation={resetAdaptation} onResetAll={resetAll} onSkipTime={skipTime} onPersonality={setPersonality} onPreviewEmotion={showEmotion} />
         </aside>
       </div>
     </div>

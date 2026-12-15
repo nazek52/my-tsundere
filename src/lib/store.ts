@@ -1,5 +1,6 @@
 import { DEFAULT_ADAPTATION } from "./adaptation";
 import { BASELINE_MOOD } from "./mood";
+import { DEFAULT_PERSONALITY } from "./emotion";
 import type { AppState } from "./types";
 
 /** Всё состояние хранится в localStorage браузера под этим ключом. */
@@ -21,6 +22,8 @@ export function initialState(lang: "ru" | "en" = "ru"): AppState {
     seenNews: [],
     lastVisit: now,
     createdAt: now,
+    personality: { ...DEFAULT_PERSONALITY },
+    chatCount: 1,
   };
 }
 
@@ -32,7 +35,7 @@ export function loadState(): AppState | null {
     if (s.version !== 1) return null;
     // мягкая миграция: добавляем недостающие поля
     const base = initialState(s.lang);
-    return { ...base, ...s, adaptation: { ...base.adaptation, ...s.adaptation, topicWeights: { ...base.adaptation.topicWeights, ...s.adaptation?.topicWeights } } };
+    return { ...base, ...s, personality: { ...base.personality, ...s.personality }, adaptation: { ...base.adaptation, ...s.adaptation, topicWeights: { ...base.adaptation.topicWeights, ...s.adaptation?.topicWeights } } };
   } catch {
     return null;
   }

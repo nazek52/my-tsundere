@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 import { MessageCircle, Moon, Sun } from "lucide-react";
-import type { ExpressionName } from "@/lib/mood";
+import { currentEmotion, EMOTION_EMOJI, EMOTION_LABELS, type EmotionState } from "@/lib/emotion";
 import { moodLabel } from "@/lib/mood";
 import type { Mood } from "@/lib/types";
 import { mulberry32 } from "@/lib/util";
@@ -14,7 +14,7 @@ interface Props {
   name: string;
   mood: Mood;
   speaking: boolean;
-  flash: ExpressionName | null;
+  emotion?: EmotionState;
   lang: "ru" | "en";
   t: { loadingModel: string; modelError: string; valence: string; energy: string; city: string };
   onPortrait?: (url: string) => void;
@@ -32,7 +32,7 @@ function skyFor(hour: number) {
   return { name: "evening", bg: "linear-gradient(180deg,#4c1d95 0%,#a21caf 50%,#f472b6 100%)", stars: true };
 }
 
-const FLASH_EMOJI: Partial<Record<ExpressionName, string>> = { happy: "💖", sad: "💧", angry: "💢", surprised: "❗", relaxed: "☕" };
+const FLASH_EMOJI: Record<string, string> = { joy: "💖", sadness: "💧", crying: "💧", anger: "💢", disgust: "🤢", flirt: "💕", embarrassed: "💗", offended: "💢", surprise: "❗" };
 
 function moodEmoji(m: Mood) {
   if (m.valence > 0.5) return "🤩";
@@ -83,14 +83,19 @@ function Skyline({ night }: { night: boolean }) {
   );
 }
 
-export default function Stage({ name, mood, speaking, flash, lang, t, onPortrait }: Props) {
+export default function Stage({ name, mood, speaking, emotion, lang, t, onPortrait }: Props) {
+  const emo = currentEmotion(emotion);
+  const flash = emo.name !== "neutral" ? emo.name : null;
+  // подпись: яркая эмоция важнее фонового настроения
+  const label = emo.name !== "neutral" ? EMOTION_LABELS[emo.name][lang] : moodLabel(mood, lang);
+  const emoji = emo.name !== "neutral" ? EMOTION_EMOJI[emo.name] : moodEmoji(mood);
   const [hour, setHour] = useState(() => astanaHour());
   useEffect(() => {
     const id = setInterval(() => setHour(astanaHour()), 60_000);
     return () => clearInterval(id);
   }, []);
   const sky = skyFor(hour);
-  const sad = mood.valence < -0.2;
+  const sad = mood.valence < -0.2 || emo.name === "sadness" || emo.name === "crying";
 
   const flakes = useMemo(() => {
     const r = mulberry32(7);
@@ -124,7 +129,7 @@ export default function Stage({ name, mood, speaking, flash, lang, t, onPortrait
 
       <div className="pointer-events-none absolute bottom-[6%] left-1/2 h-16 w-2/3 -translate-x-1/2 rounded-[100%] bg-violet-900/20 blur-2xl" />
       <div className="absolute inset-0">
-        <Avatar3D mood={mood} speaking={speaking} flash={flash} loadingText={t.loadingModel} errorText={t.modelError} onPortrait={onPortrait} />
+        <Avatar3D mood={mood} speaking={speaking} emotion={emotion} loadingText={t.loadingModel} errorText={t.modelError} onPortrait={onPortrait} />
       </div>
 
       {/* вращающийся круговой текст */}
@@ -141,7 +146,7 @@ export default function Stage({ name, mood, speaking, flash, lang, t, onPortrait
       </div>
 
       {flash && FLASH_EMOJI[flash] && (
-        <div key={flash} className="pop pointer-events-none absolute left-[58%] top-[14%] text-4xl drop-shadow">
+        <div key={`${flash}-${emotion?.since}`} className="pop pointer-events-none absolute left-[58%] top-[14%] text-4xl drop-shadow">
           {FLASH_EMOJI[flash]}
         </div>
       )}
@@ -153,16 +158,16 @@ export default function Stage({ name, mood, speaking, flash, lang, t, onPortrait
       </div>
 
       <div className="absolute right-3 top-3 flex items-center gap-1 rounded-full border border-cream/15 bg-white/80 px-3 py-1.5 text-xs font-bold text-accent-soft backdrop-blur sm:hidden">
-        <span>{moodEmoji(mood)}</span>
-        <span>{moodLabel(mood, lang)}</span>
+        <span>{emoji}</span>
+        <span>{label}</span>
       </div>
 
       <div className="absolute inset-x-3 bottom-3 hidden rounded-2xl border border-cream/10 bg-white/85 p-4 backdrop-blur-md sm:block">
         <div className="flex items-center gap-3">
-          <div className="text-3xl leading-none" aria-hidden>{moodEmoji(mood)}</div>
+          <div className="text-3xl leading-none" aria-hidden>{emoji}</div>
           <div className="min-w-0 flex-1">
             <div className="font-display text-2xl italic leading-tight text-cream">{name}</div>
-            <div className="truncate text-xs font-bold text-accent-soft">{moodLabel(mood, lang)}{speaking && <MessageCircle className="ml-1 inline h-3 w-3" aria-hidden />}</div>
+            <div className="truncate text-xs font-bold text-accent-soft">{label}{speaking && <MessageCircle className="ml-1 inline h-3 w-3" aria-hidden />}</div>
           </div>
         </div>
         <div className="mt-2 grid grid-cols-2 gap-3 text-[11px] font-bold uppercase tracking-wider text-muted">

@@ -4,13 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { VRM, VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
-import { moodToExpression, type ExpressionName } from "@/lib/mood";
+import { currentEmotion, type Emotion, type EmotionState } from "@/lib/emotion";
 import type { Mood } from "@/lib/types";
 
 interface Props {
   mood: Mood;
   speaking: boolean;
-  flash: ExpressionName | null;
+  emotion?: EmotionState;
   loadingText: string;
   errorText: string;
   /** Снимок лица (PNG data URL) для аватарки в чате. */
@@ -18,12 +18,106 @@ interface Props {
 }
 
 /**
- * 3D-персонаж: модель Сэндагая Сибу (VRoid Project, CC0), формат VRM.
- * Настроение задаёт выражение лица, во время ответа двигается рот, есть дыхание и моргание.
+ * Лицо собирается из отдельных морфов модели VRoid (брови, глаза, рот), а не из готовых
+ * пресетов VRM: так эмоции получаются ярче, а злость не путается с грустью.
+ * Значения — вес морфа при силе эмоции 1.
  */
-export default function Avatar3D({ mood, speaking, flash, loadingText, errorText, onPortrait }: Props) {
+const FACE: Record<Emotion, Record<string, number>> = {
+  neutral: {},
+  joy: { MTH_Joy: 1, EYE_Joy: 0.75, BRW_Joy: 1 },
+  sadness: { BRW_Sorrow: 1, EYE_Sorrow: 0.9, MTH_Sorrow: 1 },
+  crying: { BRW_Sorrow: 1, EYE_Sorrow: 1, MTH_Sorrow: 0.7, MTH_O: 0.25, EYE_Close: 0.25 },
+  anger: { BRW_Angry: 1, EYE_Angry: 1, MTH_Angry: 1 },
+  disgust: { BRW_Angry: 0.75, EYE_Joy_L: 0.6, EYE_Angry: 0.35, MTH_Sorrow: 0.6, MTH_E: 0.45 },
+  flirt: { MTH_Fun: 1, BRW_Fun: 0.9, EYE_Joy: 0.3 },
+  embarrassed: { BRW_Sorrow: 0.75, EYE_Joy: 0.45, MTH_Fun: 0.35, MTH_U: 0.25 },
+  offended: { BRW_Angry: 0.9, EYE_Angry: 0.45, MTH_U: 0.8, MTH_Sorrow: 0.35 },
+  surprise: { BRW_Surprised: 1, EYE_Surprised: 1, MTH_Surprised: 0.9 },
+};
+const FACE_KEYS = [...new Set(["MTH_Fun", "BRW_Fun", "EYE_Joy", "EYE_Close_R", ...Object.values(FACE).flatMap((f) => Object.keys(f))])];
+
+/** Поза головы (наклон вперёд x, поворот y, наклон вбок z) и взгляд для каждой эмоции. */
+const HEAD: Record<Emotion, { x: number; y: number; z: number; gx: number; gy: number }> = {
+  neutral: { x: 0, y: 0, z: 0, gx: 0, gy: 0 },
+  joy: { x: -0.05, y: 0, z: 0.07, gx: 0, gy: 0 },
+  sadness: { x: 0.16, y: 0, z: -0.04, gx: 0, gy: -0.5 },
+  crying: { x: 0.24, y: 0, z: 0.05, gx: 0, gy: -0.7 },
+  anger: { x: 0.08, y: 0, z: 0, gx: 0, gy: 0 },
+  disgust: { x: -0.1, y: 0.16, z: -0.08, gx: 0.3, gy: 0 },
+  flirt: { x: 0.04, y: 0, z: 0.16, gx: 0, gy: 0 },
+  embarrassed: { x: 0.14, y: -0.18, z: 0.1, gx: -0.7, gy: -0.5 },
+  offended: { x: -0.1, y: -0.42, z: -0.05, gx: -0.9, gy: 0.1 },
+  surprise: { x: -0.1, y: 0, z: 0, gx: 0, gy: 0.2 },
+};
+
+/** Румянец: непрозрачность при силе эмоции 1. */
+const BLUSH: Partial<Record<Emotion, number>> = { embarrassed: 1, flirt: 0.6, offended: 0.45, crying: 0.5, anger: 0.3 };
+
+/** Кости рук: обычная поза и «руки скрещены на груди» (для обиды). */
+type Pose = Record<string, [number, number, number]>;
+const ARMS_IDLE: Pose = {
+  leftUpperArm: [0, -0.18, 1.22],
+  rightUpperArm: [0, 0.18, -1.22],
+  leftLowerArm: [0, -0.55, 0.12],
+  rightLowerArm: [0, 0.55, -0.12],
+  leftHand: [0.3, 0, 0.2],
+  rightHand: [0.3, 0, -0.2],
+};
+const ARMS_CROSSED: Pose = {
+  leftUpperArm: [0.1, -0.7, 1.1],
+  rightUpperArm: [0.1, 0.72, -1.1],
+  leftLowerArm: [0, -2.2, 0.2],
+  rightLowerArm: [0, 2.2, -0.3],
+  leftHand: [0, 0, -0.15],
+  rightHand: [0, 0, 0.15],
+};
+
+function makeBlushTexture() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const g = c.getContext("2d")!;
+  const r = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+  r.addColorStop(0, "rgba(255,90,140,0.9)");
+  r.addColorStop(1, "rgba(255,90,140,0)");
+  g.fillStyle = r;
+  g.fillRect(0, 0, 64, 64);
+  // штрихи румянца в аниме-стиле
+  g.strokeStyle = "rgba(230,60,110,0.6)";
+  g.lineWidth = 2.5;
+  for (let i = -1; i <= 1; i++) {
+    g.beginPath();
+    g.moveTo(32 + i * 9 + 4, 25);
+    g.lineTo(32 + i * 9 - 4, 39);
+    g.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeTearTexture() {
+  const c = document.createElement("canvas");
+  c.width = 16;
+  c.height = 128;
+  const g = c.getContext("2d")!;
+  const lg = g.createLinearGradient(0, 0, 0, 128);
+  lg.addColorStop(0, "rgba(150,210,255,0.95)");
+  lg.addColorStop(0.7, "rgba(170,220,255,0.7)");
+  lg.addColorStop(1, "rgba(170,220,255,0)");
+  g.fillStyle = lg;
+  g.beginPath();
+  g.roundRect(4, 0, 8, 128, 4);
+  g.fill();
+  g.fillStyle = "rgba(255,255,255,0.9)";
+  g.fillRect(6, 4, 2, 50);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export default function Avatar3D({ mood, speaking, emotion, loadingText, errorText, onPortrait }: Props) {
   const mountRef = useRef<HTMLDivElement>(null);
-  const stateRef = useRef({ mood, speaking, flash });
+  const stateRef = useRef({ mood, speaking, emotion });
   const portraitRef = useRef(onPortrait);
   useEffect(() => {
     portraitRef.current = onPortrait;
@@ -31,8 +125,8 @@ export default function Avatar3D({ mood, speaking, flash, loadingText, errorText
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
 
   useEffect(() => {
-    stateRef.current = { mood, speaking, flash };
-  }, [mood, speaking, flash]);
+    stateRef.current = { mood, speaking, emotion };
+  }, [mood, speaking, emotion]);
 
   useEffect(() => {
     const mount = mountRef.current;
@@ -61,9 +155,28 @@ export default function Avatar3D({ mood, speaking, flash, loadingText, errorText
     camera.add(lookTarget);
     scene.add(camera);
 
+    // румянец и слёзы — полупрозрачные плоскости, прикреплённые к голове
+    const blushMat = new THREE.MeshBasicMaterial({ map: makeBlushTexture(), transparent: true, opacity: 0, depthWrite: false, depthTest: false });
+    const cheeks = [new THREE.Mesh(new THREE.PlaneGeometry(0.034, 0.024), blushMat), new THREE.Mesh(new THREE.PlaneGeometry(0.034, 0.024), blushMat)];
+    const tearTex = makeTearTexture();
+    tearTex.wrapT = THREE.RepeatWrapping;
+    const tearMat = new THREE.MeshBasicMaterial({ map: tearTex, transparent: true, opacity: 0, depthWrite: false });
+    const tears = [new THREE.Mesh(new THREE.PlaneGeometry(0.012, 0.06), tearMat), new THREE.Mesh(new THREE.PlaneGeometry(0.012, 0.06), tearMat)];
+    const faceFx = new THREE.Group();
+    faceFx.add(...cheeks, ...tears);
+    for (const m of [...cheeks, ...tears]) m.renderOrder = 10;
+    // положение в системе координат головы (модель развёрнута на 180°, лицо смотрит в −z головы)
+    cheeks[0].position.set(0.034, 0.024, -0.083);
+    cheeks[1].position.set(-0.034, 0.024, -0.083);
+    cheeks[0].rotation.y = Math.PI - 0.45;
+    cheeks[1].rotation.y = Math.PI + 0.45;
+    tears[0].position.set(0.03, 0.005, -0.094);
+    tears[1].position.set(-0.03, 0.005, -0.094);
+    for (const tr of tears) tr.rotation.y = Math.PI;
+
     let vrm: VRM | null = null;
     let disposed = false;
-    const smileMorphs: { mesh: THREE.Mesh; mouth: number; brow: number; eye: number }[] = [];
+    const morphs: Record<string, { inf: number[]; i: number }[]> = {};
     const loader = new GLTFLoader();
     loader.register((parser) => new VRMLoaderPlugin(parser));
     loader.load(
@@ -76,28 +189,26 @@ export default function Avatar3D({ mood, speaking, flash, loadingText, errorText
         VRMUtils.rotateVRM0(vrm);
         vrm.scene.traverse((o) => (o.frustumCulled = false));
         if (vrm.lookAt) vrm.lookAt.target = lookTarget;
-        // морфы лица VRoid, которых нет в стандартных выражениях: улыбка только ртом, «улыбающиеся» глаза и брови
         // в этой модели имена морфов лежат в extras примитивов, и GLTFLoader их не подхватывает:
         // берём их из исходного JSON и сопоставляем по количеству морфов
         type GltfMesh = { extras?: { targetNames?: string[] }; primitives: { extras?: { targetNames?: string[] } }[] };
-        const jsonMeshes = ((gltf.parser.json as { meshes?: GltfMesh[] }).meshes ?? []);
+        const jsonMeshes = (gltf.parser.json as { meshes?: GltfMesh[] }).meshes ?? [];
         const nameLists = jsonMeshes
           .map((jm) => jm.extras?.targetNames ?? jm.primitives[0]?.extras?.targetNames)
           .filter((n): n is string[] => Array.isArray(n) && n.some((x) => x.endsWith("Fcl_MTH_Fun")));
         vrm.scene.traverse((o) => {
           const mesh = o as THREE.Mesh;
           const dict = mesh.morphTargetDictionary;
-          if (!dict || !mesh.morphTargetInfluences) return;
-          const count = mesh.morphTargetInfluences.length;
-          const names = nameLists.find((n) => n.length === count);
-          const idx = (suffix: string) => {
-            const named = Object.keys(dict).find((k) => k.endsWith(suffix));
-            if (named !== undefined) return dict[named];
-            return names ? names.findIndex((n) => n.endsWith(suffix)) : -1;
-          };
-          const smile = { mesh, mouth: idx("Fcl_MTH_Fun"), brow: idx("Fcl_BRW_Fun"), eye: idx("Fcl_EYE_Joy") };
-          if (smile.mouth >= 0) smileMorphs.push(smile);
+          const inf = mesh.morphTargetInfluences;
+          if (!dict || !inf) return;
+          const names = nameLists.find((n) => n.length === inf.length);
+          for (const key of FACE_KEYS) {
+            const named = Object.keys(dict).find((k) => k.endsWith(`Fcl_${key}`));
+            const i = named !== undefined ? dict[named] : names ? names.findIndex((n) => n.endsWith(`Fcl_${key}`)) : -1;
+            if (i >= 0) (morphs[key] ??= []).push({ inf, i });
+          }
         });
+        vrm.humanoid.getRawBoneNode("head")?.add(faceFx);
         scene.add(vrm.scene);
         setStatus("ready");
       },
@@ -162,99 +273,138 @@ export default function Avatar3D({ mood, speaking, flash, loadingText, errorText
     const clock = new THREE.Clock();
     let nextBlink = 2;
     let blinkT = -1;
-    const current: Record<string, number> = {};
-    const headPose = { x: -0.02, y: 0, z: 0 };
+    const face: Record<string, number> = {};
+    const headPose = { x: -0.02, y: 0, z: 0, gx: 0, gy: 0 };
     let talk = 0;
-    let smile = 0;
+    let cross = 0;
+    let blushV = 0;
+    let tearV = 0;
+    let aa = 0;
     let raf = 0;
     const tick = () => {
       raf = requestAnimationFrame(tick);
-      const dt = clock.getDelta();
+      const dt = Math.min(clock.getDelta(), 0.1);
       const t = clock.elapsedTime;
       if (vrm) {
         const h = vrm.humanoid;
-        const { mood: m, speaking: sp, flash: fl } = stateRef.current;
-        // естественная поза: руки вниз и чуть согнуты, вес переносится с ноги на ногу
+        const { mood: m, speaking: sp, emotion: rawEmo } = stateRef.current;
+        const emo = currentEmotion(rawEmo);
+        // эмоции показываем ярко: даже средняя сила даёт выразительное лицо
+        const I = emo.name === "neutral" ? 0 : Math.min(1, 0.35 + emo.intensity * 0.85);
+        // сглаживание не зависит от частоты кадров
+        const k = (rate: number) => 1 - Math.exp(-dt * rate);
+
+        // --- руки: обычная поза или скрещены на груди (обида)
+        cross = THREE.MathUtils.lerp(cross, emo.name === "offended" ? 1 : 0, k(4));
         const breath = Math.sin(t * 1.6);
         const sway = Math.sin(t * 0.55);
-        h.getNormalizedBoneNode("leftUpperArm")?.rotation.set(0, -0.18, 1.22 + breath * 0.015);
-        h.getNormalizedBoneNode("rightUpperArm")?.rotation.set(0, 0.18, -1.22 - breath * 0.015);
-        h.getNormalizedBoneNode("leftLowerArm")?.rotation.set(0, -0.55 - sway * 0.04, 0.12);
-        h.getNormalizedBoneNode("rightLowerArm")?.rotation.set(0, 0.55 - sway * 0.04, -0.12);
-        h.getNormalizedBoneNode("leftHand")?.rotation.set(0.3, 0, 0.2);
-        h.getNormalizedBoneNode("rightHand")?.rotation.set(0.3, 0, -0.2);
+        for (const bone of Object.keys(ARMS_IDLE)) {
+          const a = ARMS_IDLE[bone];
+          const b = ARMS_CROSSED[bone];
+          const node = h.getNormalizedBoneNode(bone as Parameters<typeof h.getNormalizedBoneNode>[0]);
+          if (!node) continue;
+          node.rotation.set(
+            THREE.MathUtils.lerp(a[0], b[0], cross),
+            THREE.MathUtils.lerp(a[1], b[1], cross),
+            THREE.MathUtils.lerp(a[2], b[2], cross),
+          );
+        }
+        // дыхание и лёгкое покачивание рук
+        const free = 1 - cross;
+        const lu = h.getNormalizedBoneNode("leftUpperArm");
+        const ru = h.getNormalizedBoneNode("rightUpperArm");
+        const ll = h.getNormalizedBoneNode("leftLowerArm");
+        const rl = h.getNormalizedBoneNode("rightLowerArm");
+        if (lu) lu.rotation.z += breath * 0.015 * free;
+        if (ru) ru.rotation.z -= breath * 0.015 * free;
+        if (ll) ll.rotation.y -= sway * 0.04 * free;
+        if (rl) rl.rotation.y -= sway * 0.04 * free;
         const hips = h.getNormalizedBoneNode("hips");
         if (hips) hips.rotation.z = sway * 0.025;
         const spine = h.getNormalizedBoneNode("spine");
+        // всхлипы: плечи и грудь мелко вздрагивают
+        const sob = emo.name === "crying" ? Math.max(0, Math.sin(t * 9)) * 0.03 * I : 0;
         if (spine) {
-          spine.rotation.x = breath * 0.012;
+          spine.rotation.x = breath * 0.012 + sob;
           spine.rotation.z = -sway * 0.02;
         }
         const chest = h.getNormalizedBoneNode("chest");
-        // бодрая — расправляет плечи, уставшая — сутулится
-        if (chest) chest.rotation.x = THREE.MathUtils.lerp(chest.rotation.x, m.energy < -0.3 ? 0.08 : -0.02, 0.03);
+        const slouch = m.energy < -0.3 || emo.name === "sadness" || emo.name === "crying" ? 0.1 : emo.name === "offended" ? -0.06 : -0.02;
+        if (chest) chest.rotation.x = THREE.MathUtils.lerp(chest.rotation.x, slouch, k(2));
 
-        // сглаживание не зависит от частоты кадров
-        const k = (rate: number) => 1 - Math.exp(-dt * rate);
+        // --- голова и взгляд
         pointer.sx = THREE.MathUtils.lerp(pointer.sx, pointer.x, k(2.5));
         pointer.sy = THREE.MathUtils.lerp(pointer.sy, pointer.y, k(2.5));
-        lookTarget.position.set(pointer.sx * 0.9, pointer.sy * 0.5, 0);
+        const hp = HEAD[emo.name];
+        const turnsAway = emo.name === "offended" || emo.name === "embarrassed" || emo.name === "crying";
+        const follow = 1 - Math.min(1, I * 1.2) * (turnsAway ? 1 : 0.3);
+        const moodTilt = m.valence < -0.2 ? 0.08 : -0.02;
+        headPose.x = THREE.MathUtils.lerp(headPose.x, moodTilt * (1 - I) + hp.x * I - pointer.sy * 0.05 * follow, k(3));
+        headPose.y = THREE.MathUtils.lerp(headPose.y, hp.y * I + pointer.sx * 0.1 * follow, k(3));
+        headPose.z = THREE.MathUtils.lerp(headPose.z, hp.z * I + (m.valence > 0.3 ? 0.04 : 0) * (1 - I), k(2.5));
+        headPose.gx = THREE.MathUtils.lerp(headPose.gx, hp.gx * I + pointer.sx * 0.9 * follow, k(4));
+        headPose.gy = THREE.MathUtils.lerp(headPose.gy, hp.gy * I + pointer.sy * 0.5 * follow, k(4));
+        lookTarget.position.set(headPose.gx, headPose.gy, 0);
         const head = h.getNormalizedBoneNode("neck");
         if (head) {
-          // базовая поза головы сглаживается отдельно, а лёгкие колебания добавляются сверху,
-          // поэтому они не накапливаются и голова не дёргается
-          const baseX = (m.valence < -0.2 ? 0.1 : -0.02) - pointer.sy * 0.05;
-          const baseY = pointer.sx * 0.1;
-          const baseZ = m.valence > 0.3 ? 0.05 : 0;
-          headPose.x = THREE.MathUtils.lerp(headPose.x, baseX, k(2));
-          headPose.y = THREE.MathUtils.lerp(headPose.y, baseY, k(2));
-          headPose.z = THREE.MathUtils.lerp(headPose.z, baseZ, k(1.5));
+          // базовая поза сглаживается отдельно, лёгкие колебания добавляются сверху —
+          // они не накапливаются, поэтому голова не дёргается
           talk = THREE.MathUtils.lerp(talk, sp ? 1 : 0, k(3));
           const nod = Math.sin(t * 2.6) * 0.012 * talk;
-          head.rotation.x = headPose.x + nod;
+          head.rotation.x = headPose.x + nod + sob * 0.6;
           head.rotation.y = headPose.y + Math.sin(t * 0.45) * 0.025;
           head.rotation.z = headPose.z + Math.sin(t * 0.33) * 0.018;
         }
 
-        // выражение лица из настроения (плавно)
-        const target = moodToExpression(m, fl) as Record<string, number>;
+        // --- выражение лица
+        // без яркой эмоции — мягкая улыбка, зависящая от настроения
+        const smile = m.valence > -0.15 ? THREE.MathUtils.clamp(0.55 + m.valence * 0.7, 0, 1) * (1 - I) : 0;
+        const recipe = FACE[emo.name];
+        // флирт — периодически подмигивает правым глазом
+        const wink = emo.name === "flirt" ? Math.max(0, Math.sin(t * 1.6)) ** 12 : 0;
+        for (const key of FACE_KEYS) {
+          let target = (recipe[key] ?? 0) * I;
+          if (key === "MTH_Fun") target = Math.max(target, smile);
+          if (key === "BRW_Fun") target = Math.max(target, smile * 0.5);
+          if (key === "EYE_Joy") target = Math.max(target, smile * 0.3);
+          if (key === "EYE_Close_R") target = Math.max(target, wink * I);
+          face[key] = THREE.MathUtils.lerp(face[key] ?? 0, target, key === "EYE_Close_R" ? k(30) : k(7));
+        }
+
         const em = vrm.expressionManager;
         if (em) {
-          for (const name of ["happy", "sad", "angry", "relaxed", "surprised"]) {
-            current[name] = THREE.MathUtils.lerp(current[name] ?? 0, target[name] ?? 0, k(5));
-            // у этой модели «удивление» записано как своё выражение с именем Surprised
-            const key = em.getExpression(name) ? name : name.charAt(0).toUpperCase() + name.slice(1);
-            em.setValue(key, current[name]);
-          }
-          // моргание
+          // моргание (слабее, когда глаза и так прищурены)
           if (t > nextBlink && blinkT < 0) blinkT = 0;
           if (blinkT >= 0) {
             blinkT += dt;
             const v = blinkT < 0.08 ? blinkT / 0.08 : Math.max(0, 1 - (blinkT - 0.08) / 0.1);
-            em.setValue("blink", v * (1 - (current.happy ?? 0) * 0.6));
+            em.setValue("blink", v * (1 - (face.EYE_Joy ?? 0)));
             if (blinkT > 0.2) {
               blinkT = -1;
               nextBlink = t + 2 + Math.random() * 3;
             }
           }
           // «речь»: рот открывается, пока печатается ответ
-          const aa = sp ? Math.max(0, Math.sin(t * 14) * 0.5 + Math.sin(t * 9.3) * 0.3) : 0;
-          current.aa = THREE.MathUtils.lerp(current.aa ?? 0, aa, 0.4);
-          em.setValue("aa", current.aa);
+          const open = sp ? Math.max(0, Math.sin(t * 14) * 0.5 + Math.sin(t * 9.3) * 0.3) : 0;
+          aa = THREE.MathUtils.lerp(aa, open, k(25));
+          em.setValue("aa", aa);
         }
         vrm.update(dt);
-        // постоянная мягкая улыбка: зависит от настроения, при сильной радости её заменяет выражение happy
-        const strong = current.happy ?? 0;
-        const smileTarget = fl === "happy" ? 1 : m.valence > -0.15 ? THREE.MathUtils.clamp(0.55 + m.valence * 0.7, 0, 1) : 0;
-        smile = THREE.MathUtils.lerp(smile, smileTarget, k(3));
-        const free = Math.max(0, 1 - strong * 1.4);
-        const mouthOpen = current.aa ?? 0;
-        for (const sm of smileMorphs) {
-          const inf = sm.mesh.morphTargetInfluences!;
-          inf[sm.mouth] = smile * free * (1 - mouthOpen * 0.6);
-          if (sm.brow >= 0) inf[sm.brow] = smile * 0.5 * free;
-          if (sm.eye >= 0) inf[sm.eye] = smile * 0.3 * free;
+        // морфы эмоций пишем после vrm.update, чтобы стандартные выражения их не перетёрли
+        for (const key of FACE_KEYS) {
+          const v = THREE.MathUtils.clamp((face[key] ?? 0) * (key.startsWith("MTH_") ? 1 - aa * 0.5 : 1), 0, 1);
+          for (const mm of morphs[key] ?? []) mm.inf[mm.i] = v;
         }
+
+        // румянец и слёзы
+        blushV = THREE.MathUtils.lerp(blushV, (BLUSH[emo.name] ?? 0) * I, k(2));
+        blushMat.opacity = blushV;
+        tearV = THREE.MathUtils.lerp(tearV, emo.name === "crying" ? 0.9 : 0, k(1.5));
+        tearMat.opacity = tearV;
+        tearTex.offset.y = (t * 0.6) % 1;
+        for (const ch of cheeks) ch.visible = blushV > 0.01;
+        for (const tr of tears) tr.visible = tearV > 0.01;
+
         if (++frames === 20) takePortrait();
       }
       renderer.render(scene, camera);
@@ -277,11 +427,7 @@ export default function Avatar3D({ mood, speaking, flash, loadingText, errorText
       <div ref={mountRef} className="absolute inset-0" aria-label="3D персонаж Ая" />
       {status !== "ready" && (
         <div className="absolute inset-0 flex items-center justify-center p-4 text-center text-sm font-semibold text-white drop-shadow">
-          {status === "loading" ? (
-            <span className="animate-pulse">{loadingText}</span>
-          ) : (
-            <span>{errorText}</span>
-          )}
+          {status === "loading" ? <span className="animate-pulse">{loadingText}</span> : <span>{errorText}</span>}
         </div>
       )}
     </div>

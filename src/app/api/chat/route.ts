@@ -1,5 +1,6 @@
 import { TOPICS, type Topic } from "@/data/character";
 import { demoReply } from "@/lib/demo";
+import { DEFAULT_PERSONALITY, detectEmotion, parseEmotion } from "@/lib/emotion";
 import { buildSystemPrompt, buildUserTurn } from "@/lib/prompt";
 import type { ChatRequest, ChatResponse } from "@/lib/types";
 import { clamp } from "@/lib/util";
@@ -76,8 +77,11 @@ export async function POST(request: Request) {
     if (!reply) throw new Error("empty reply");
     const md = (j?.mood_delta ?? {}) as { valence?: number; energy?: number };
     const topic = TOPICS.includes(j?.topic as Topic) ? (j!.topic as Topic) : req.topic ?? "user";
+    const lastUser = [...req.history].reverse().find((h) => h.role === "user")?.text ?? "";
+    const emotion = parseEmotion(j?.emotion, j?.intensity) ?? (req.mode === "reply" ? detectEmotion(lastUser, req.personality ?? DEFAULT_PERSONALITY, req.emotion) : undefined);
     const res: ChatResponse = {
       reply,
+      emotion,
       topic,
       moodDelta: { valence: clamp(Number(md.valence) || 0, -0.3, 0.3), energy: clamp(Number(md.energy) || 0, -0.3, 0.3) },
       userFacts: Array.isArray(j?.user_facts) ? (j!.user_facts as unknown[]).filter((x): x is string => typeof x === "string").slice(0, 3) : [],

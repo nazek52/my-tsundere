@@ -1,4 +1,5 @@
 import type { Lang, Topic } from "@/data/character";
+import type { EmotionState, Personality } from "./emotion";
 
 export interface NewsItem {
   id: string;
@@ -100,6 +101,12 @@ export interface AppState {
   seenNews: string[];
   lastVisit: number;
   createdAt: number;
+  /** текущая яркая эмоция (затухает со временем, обида — до извинения) */
+  emotion?: EmotionState;
+  /** характер, который пользователь настроил сам */
+  personality: Personality;
+  /** сколько раз начинали новый чат (старые сообщения удаляются, память остаётся) */
+  chatCount?: number;
 }
 
 export interface ChatRequest {
@@ -112,6 +119,8 @@ export interface ChatRequest {
   life: string[];
   adaptation: Adaptation;
   news?: NewsItem;
+  personality: Personality;
+  emotion?: EmotionState;
 }
 
 export interface ChatResponse {
@@ -120,6 +129,8 @@ export interface ChatResponse {
   moodDelta: Mood;
   userFacts: string[];
   offline: boolean;
+  /** эмоция, с которой Ая отвечает */
+  emotion?: EmotionState;
   /** причина офлайн-режима, если он включился */
   note?: string;
 }
