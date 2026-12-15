@@ -1,60 +1,57 @@
 @import "tailwindcss";
-@import "@fontsource-variable/nunito";
-@import "@fontsource/unbounded/cyrillic-600.css";
-@import "@fontsource/unbounded/latin-600.css";
+@import "@fontsource-variable/manrope";
+@import "@fontsource/playfair-display/cyrillic-600.css";
+@import "@fontsource/playfair-display/latin-600.css";
+@import "@fontsource/playfair-display/cyrillic-600-italic.css";
+@import "@fontsource/playfair-display/latin-600-italic.css";
 
+/* Тёмная «редакционная» тема: почти чёрный тёплый фон, кремовый текст, оранжевый акцент.
+   Пары цветов проверены на контраст ≥ 4.5:1. */
 @theme {
-  --font-sans: "Nunito Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Unbounded", "Nunito Variable", ui-sans-serif, sans-serif;
-  --color-ink: #23203a;
-  --color-plum: #6d5bd0;
-  --color-candy: #ff6fae;
-  --color-mint: #3fcfae;
-  --color-cream: #fff8f1;
-  /* приглушённый текст: контраст ≥ 4.5:1 на белом и на #fbf7ff */
-  --color-muted: #5f5a7a;
-  --color-candy-ink: #c2337a;
+  --font-sans: "Manrope Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Playfair Display", Georgia, "Times New Roman", serif;
+  --color-bg: #0e0c0b;
+  --color-surface: #161311;
+  --color-surface-2: #1f1b18;
+  --color-cream: #f2e9dc;
+  --color-muted: #a89d90;
+  --color-accent: #e8622c;
+  --color-accent-soft: #f08a5d;
+  --color-on-accent: #1a110c;
+  --color-sage: #8fb08a;
+  --color-danger: #ff7a6b;
 }
 
+html { background: var(--color-bg); color-scheme: dark; }
 body {
   font-family: var(--font-sans);
-  color: var(--color-ink);
+  color: var(--color-cream);
   background:
-    radial-gradient(circle at 15% 10%, #ffe3f1 0, transparent 40%),
-    radial-gradient(circle at 90% 90%, #e2e0ff 0, transparent 45%),
-    #fbf7ff;
+    radial-gradient(ellipse 60% 45% at 50% 0%, rgba(232, 98, 44, 0.10), transparent 70%),
+    radial-gradient(ellipse 50% 40% at 0% 100%, rgba(143, 176, 138, 0.06), transparent 70%),
+    var(--color-bg);
 }
 
-/* мягкая точечная текстура фона */
-.dots {
-  background-image: radial-gradient(rgba(109, 91, 208, 0.12) 1px, transparent 1px);
-  background-size: 18px 18px;
+/* лёгкое «зерно» поверх фона, как у плёночной фотографии */
+.grain::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  z-index: 50;
 }
 
-.glass {
-  background: rgba(255, 255, 255, 0.62);
-  backdrop-filter: blur(14px) saturate(1.4);
-  -webkit-backdrop-filter: blur(14px) saturate(1.4);
-}
+.serif-accent { font-family: var(--font-display); font-style: italic; color: var(--color-accent-soft); }
 
 @keyframes snow {
   0% { transform: translate3d(0, -10%, 0); }
   100% { transform: translate3d(var(--drift, 20px), 110vh, 0); }
 }
-.flake {
-  position: absolute;
-  top: -10px;
-  border-radius: 9999px;
-  background: white;
-  opacity: 0.85;
-  animation: snow linear infinite;
-  pointer-events: none;
-}
+.flake { position: absolute; top: -10px; border-radius: 9999px; background: white; opacity: 0.8; animation: snow linear infinite; pointer-events: none; }
 
-@keyframes twinkle {
-  0%, 100% { opacity: 0.2; }
-  50% { opacity: 1; }
-}
+@keyframes twinkle { 0%, 100% { opacity: 0.2; } 50% { opacity: 1; } }
 .star { position: absolute; width: 2px; height: 2px; border-radius: 9999px; background: #fff; animation: twinkle 3s ease-in-out infinite; }
 
 @keyframes pop {
@@ -65,28 +62,31 @@ body {
 }
 .pop { animation: pop 2.4s ease-out forwards; }
 
-@keyframes rise {
-  from { transform: translateY(10px); opacity: 0; }
-  to { transform: translateY(0); opacity: 1; }
-}
-.rise { animation: rise 0.35s ease-out both; }
+@keyframes rise { from { transform: translateY(12px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+.rise { animation: rise 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 
-@keyframes wiggle {
-  0%, 100% { transform: rotate(0); }
-  25% { transform: rotate(-8deg); }
-  75% { transform: rotate(8deg); }
-}
-.wiggle:hover { animation: wiggle 0.4s ease-in-out; }
+/* бегущая строка */
+@keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.marquee { animation: marquee 40s linear infinite; }
+
+/* вращающийся круговой текст */
+@keyframes spin-slow { to { transform: rotate(360deg); } }
+.spin-slow { animation: spin-slow 28s linear infinite; }
+
+/* заставка при загрузке */
+@keyframes splash-in { from { opacity: 0; letter-spacing: 0.2em; } to { opacity: 1; letter-spacing: 0; } }
+@keyframes splash-out { to { opacity: 0; visibility: hidden; } }
+.splash { animation: splash-out 0.6s ease 1.3s forwards; }
+.splash-word { animation: splash-in 0.9s ease both; }
 
 @media (prefers-reduced-motion: reduce) {
-  .flake, .star, .pop, .rise { animation: none !important; }
+  .flake, .star, .pop, .rise, .marquee, .spin-slow, .splash-word { animation: none !important; }
   .flake { display: none; }
+  .splash { display: none; }
 }
 
-/* тонкий скроллбар */
-.scroll-soft { scrollbar-width: thin; scrollbar-color: rgba(109, 91, 208, 0.3) transparent; }
+.scroll-soft { scrollbar-width: thin; scrollbar-color: rgba(242, 233, 220, 0.18) transparent; }
 
-/* всё кликабельное — с курсором-рукой; видимый фокус для клавиатуры */
 button:not(:disabled), a, summary { cursor: pointer; }
-:focus-visible { outline: 2px solid var(--color-plum); outline-offset: 2px; border-radius: 9999px; }
+:focus-visible { outline: 2px solid var(--color-accent-soft); outline-offset: 2px; border-radius: 9999px; }
 input:focus-visible { outline: none; }

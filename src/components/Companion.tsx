@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Globe, SlidersHorizontal, X } from "lucide-react";
+import { Globe, SlidersHorizontal, Sparkles, X } from "lucide-react";
 import { CHARACTER, type Lang, type Topic } from "@/data/character";
 import { applySignal, DEFAULT_ADAPTATION, detectTopic, idleDelaySec, pickTopic } from "@/lib/adaptation";
 import { demoReply } from "@/lib/demo";
@@ -15,6 +15,13 @@ import Chat from "./Chat";
 import SidePanel from "./SidePanel";
 import Stage from "./Stage";
 
+
+type PanelTab = "state" | "adapt" | "life";
+
+const MARQUEE = {
+  ru: ["Астана", "Архитектура", "Зимний бег", "Матча", "Баурсаки бабушки", "Инди-музыка", "Левый берег", "Диплом", "Настолки"],
+  en: ["Astana", "Architecture", "Winter running", "Matcha", "Grandma's baursaks", "Indie music", "Left Bank", "Thesis", "Board games"],
+};
 
 function withMood(s: AppState, delta: Mood, reason: string): AppState {
   if (!delta.valence && !delta.energy) return s;
@@ -63,6 +70,7 @@ export default function Companion() {
   const [news, setNews] = useState<{ items: NewsItem[]; sample: boolean; loading: boolean }>({ items: [], sample: false, loading: true });
   const [panelOpen, setPanelOpen] = useState(false);
   const [portrait, setPortrait] = useState<string | null>(null);
+  const [panelTab, setPanelTab] = useState<PanelTab>("adapt");
   const [saveError] = useState(() => !storageWorks());
   const stateRef = useRef<AppState | null>(state);
 
@@ -264,43 +272,75 @@ export default function Companion() {
   const label = useMemo(() => (state ? moodLabel(state.mood, state.lang) : ""), [state]);
 
   if (!state) {
-    return <div className="flex h-dvh items-center justify-center text-slate-500">…</div>;
+    return <div className="flex h-dvh items-center justify-center text-muted">…</div>;
   }
 
+  const marquee = MARQUEE[state.lang];
+  const tabs: { id: PanelTab; label: string }[] = [
+    { id: "state", label: t.tabState },
+    { id: "adapt", label: t.tabAdapt },
+    { id: "life", label: t.tabLife },
+  ];
+
   return (
-    <div className="dots flex h-dvh flex-col gap-3 p-2 sm:p-3 lg:p-4">
-      <header className="glass flex items-center gap-3 rounded-2xl px-4 py-2 shadow-sm ring-1 ring-white/70">
-        <div className="wiggle relative flex h-10 w-10 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-plum to-candy font-display text-sm text-white shadow-md">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          {portrait ? <img src={portrait} alt="" className="h-full w-full object-cover" /> : CHARACTER.name[state.lang][0]}
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="font-display text-base leading-tight">
-            {CHARACTER.name[state.lang]} <span className="text-candy">✦</span> <span className="hidden font-sans text-sm font-bold text-muted sm:inline">{t.tagline}</span>
+    <div className="grain flex h-dvh flex-col">
+      {/* заставка: имя проявляется и растворяется */}
+      <div className="splash fixed inset-0 z-[60] flex items-center justify-center bg-bg" aria-hidden>
+        <span className="splash-word font-display text-7xl italic text-cream/80">{CHARACTER.name[state.lang]}</span>
+      </div>
+
+      <header className="flex h-16 shrink-0 items-center gap-4 border-b border-cream/10 px-4 sm:px-6">
+        <div className="flex items-center gap-2.5">
+          <div className="relative h-9 w-9 overflow-hidden rounded-full bg-surface-2 ring-1 ring-cream/15">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {portrait ? <img src={portrait} alt="" className="h-full w-full object-cover" /> : null}
           </div>
-          <div className="truncate text-xs text-muted">
-            {t.subtitle} · <span className="font-semibold text-candy-ink">{label}</span>
+          <div className="leading-none">
+            <div className="font-display text-2xl italic">{CHARACTER.name[state.lang]}</div>
           </div>
         </div>
-        <button onClick={toggleLang} className="flex min-h-11 items-center gap-1 rounded-full bg-white px-3 text-xs font-extrabold text-plum md:min-h-9 shadow-sm ring-1 ring-plum/15 transition hover:-translate-y-0.5 hover:shadow" aria-label="language">
-          <Globe className="h-4 w-4" aria-hidden />{t.langBtn}
-        </button>
-        <button onClick={() => setPanelOpen((v) => !v)} aria-expanded={panelOpen} className="flex min-h-11 items-center gap-1 rounded-full bg-plum px-3 text-xs font-extrabold text-white shadow-sm transition hover:bg-plum/90 lg:hidden">
-          {panelOpen ? <X className="h-4 w-4" aria-label="close" /> : <><SlidersHorizontal className="h-4 w-4" aria-hidden />{t.tabAdapt}</>}
-        </button>
+        <nav className="hidden flex-1 items-center justify-center gap-7 text-sm text-muted lg:flex" aria-label="panel">
+          {tabs.map((x) => (
+            <button key={x.id} onClick={() => setPanelTab(x.id)} className={`relative py-1 transition hover:text-cream ${panelTab === x.id ? "text-cream after:absolute after:-bottom-1 after:left-1/2 after:h-1 after:w-1 after:-translate-x-1/2 after:rounded-full after:bg-accent" : ""}`}>
+              {x.label}
+            </button>
+          ))}
+        </nav>
+        <div className="ml-auto flex items-center gap-2">
+          <button onClick={toggleLang} className="flex min-h-11 items-center gap-1.5 rounded-full border border-cream/20 px-4 text-xs font-bold text-cream transition hover:border-cream/50 md:min-h-10" aria-label="language">
+            <Globe className="h-4 w-4" aria-hidden />{t.langBtn}
+          </button>
+          <button onClick={() => initiate()} disabled={busy} className="hidden min-h-10 items-center gap-1.5 rounded-full bg-accent px-5 text-sm font-bold text-on-accent transition hover:bg-accent-soft disabled:opacity-50 sm:flex">
+            <Sparkles className="h-4 w-4" aria-hidden />{t.newTopic}
+          </button>
+          <button onClick={() => setPanelOpen((v) => !v)} aria-expanded={panelOpen} className="flex min-h-11 items-center gap-1.5 rounded-full bg-cream px-4 text-xs font-bold text-on-accent lg:hidden">
+            {panelOpen ? <X className="h-4 w-4" aria-label="close" /> : <><SlidersHorizontal className="h-4 w-4" aria-hidden />{t.tabAdapt}</>}
+          </button>
+        </div>
       </header>
 
-      <div className="relative flex min-h-0 flex-1 flex-col gap-3 md:flex-row">
-        <section className="h-60 shrink-0 sm:h-72 md:h-auto md:w-[36%] md:max-w-md">
+      {/* бегущая строка с тем, из чего состоит жизнь Аи */}
+      <div className="hidden shrink-0 overflow-hidden border-b border-cream/10 bg-surface py-2.5 md:block" aria-hidden>
+        <div className="marquee flex w-max items-center gap-8 whitespace-nowrap font-display text-xl italic text-cream/90">
+          {[...marquee, ...marquee].map((w, i) => (
+            <span key={i} className="flex items-center gap-8">
+              {w}<span className="not-italic text-accent">✦</span>
+            </span>
+          ))}
+        </div>
+      </div>
+
+      <div className="relative flex min-h-0 flex-1 flex-col gap-4 p-3 sm:p-4 md:flex-row">
+        <section className="h-60 shrink-0 sm:h-72 md:h-auto md:w-[34%] md:max-w-md">
           <Stage name={CHARACTER.name[state.lang]} mood={state.mood} speaking={speaking} flash={flash} lang={state.lang} t={t} onPortrait={setPortrait} />
         </section>
-        <main className="glass flex min-h-0 flex-1 flex-col overflow-hidden rounded-[28px] shadow-sm ring-1 ring-white/70">
+        <main className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[28px] border border-cream/10 bg-surface">
           <Chat state={state} t={t} busy={busy} portrait={portrait} label={label} onSend={send} onFeedback={feedback} saveError={saveError} />
         </main>
         <aside
-          className={`${panelOpen ? "absolute inset-0 z-20 block" : "hidden"} scroll-soft overflow-y-auto rounded-[28px] bg-white/95 shadow-xl ring-1 ring-white/70 lg:static lg:block lg:w-80 lg:bg-white/60 lg:shadow-sm lg:backdrop-blur`}
+          className={`${panelOpen ? "absolute inset-3 z-20 block" : "hidden"} scroll-soft overflow-y-auto rounded-[28px] border border-cream/10 bg-surface lg:static lg:block lg:w-80`}
         >
-          <SidePanel state={state} t={t} news={news} onResetAdaptation={resetAdaptation} onResetAll={resetAll} onSkipTime={skipTime} />
+          <SidePanel state={state} t={t} news={news} tab={panelTab} setTab={setPanelTab} onResetAdaptation={resetAdaptation} onResetAll={resetAll} onSkipTime={skipTime} />
         </aside>
       </div>
     </div>

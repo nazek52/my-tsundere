@@ -52,6 +52,10 @@ export const UI = {
     quick: ["Привет! 👋", "Как твой диплом?", "Что нового в Астане?", "Расскажи про друзей"],
     you: "Вы",
     online: "в сети",
+    newTopic: "Новая тема",
+    heroA: "Привет.",
+    heroB: "Я Ая.",
+    heroText: "Студентка-архитектор из Астаны. Помню наши разговоры, у меня бывает разное настроение, своя жизнь и друзья. Можно на русском или английском.",
     msgs: "сообщ.",
     langBtn: "EN",
     signal: {
@@ -115,6 +119,10 @@ export const UI = {
     quick: ["Hi! 👋", "How is your thesis?", "What's new in Astana?", "Tell me about your friends"],
     you: "You",
     online: "online",
+    newTopic: "New topic",
+    heroA: "Hi.",
+    heroB: "I'm Aya.",
+    heroText: "An architecture student from Astana. I remember our talks, I have moods, my own life and friends. Russian or English, both fine.",
     msgs: "msgs",
     langBtn: "RU",
     signal: {
